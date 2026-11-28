@@ -12,7 +12,8 @@ import { sdk } from "./sdk";
 import { ENV } from "./env";
 import { getShiftCheckPhoto } from "../shiftChecks";
 import { getBranding, getStoreLogo } from "../branding";
-import { canManageStore } from "../userAccounts";
+import { canManageStore, isStoreOwner } from "../userAccounts";
+import { buildBackup } from "../backup";
 
 /** Builds the API-only Express app (no listen, no static/Vite). Shared by the Node server and Vercel. */
 export function createApp() {
@@ -25,6 +26,25 @@ export function createApp() {
   registerOwnerLoginRoutes(app);
   app.post("/api/scheduled/monthly-management-report", handleAutomatedMonthlyReport);
   app.get("/api/scheduled/monthly-management-report", handleVercelCronMonthlyReport);
+  // Owner-only full data backup (JSON download).
+  app.get("/api/backup", async (req, res) => {
+    let user: Awaited<ReturnType<typeof sdk.authenticateRequest>> | null = null;
+    try { user = await sdk.authenticateRequest(req); } catch { user = null; }
+    if (!user) { res.status(401).json({ error: "Authentication required" }); return; }
+    if (!isStoreOwner(user, ENV.ownerOpenId)) { res.status(403).json({ error: "Backup hanya untuk pemilik toko." }); return; }
+    try {
+      const backup = await buildBackup();
+      const stamp = backup.generatedAt.slice(0, 10);
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="StoreOS_Backup_${stamp}.json"`);
+      res.setHeader("Cache-Control", "no-store");
+      res.send(JSON.stringify(backup));
+    } catch (error) {
+      console.error("[Backup] failed", error);
+      res.status(503).json({ error: "Backup gagal dibuat. Coba lagi." });
+    }
+  });
+
   // Store name + logo are public so the login page can show them before sign-in.
   app.get("/api/branding", async (_req, res) => {
     try { res.setHeader("Cache-Control", "no-cache"); res.json(await getBranding()); }

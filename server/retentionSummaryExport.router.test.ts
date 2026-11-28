@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.hoisted(() => { process.env.OWNER_OPEN_ID = "owner-1"; });
+
 const h = vi.hoisted(() => ({
   createRetentionSummaryExport: vi.fn(async () => ({ outcome: "empty" })),
   getRetentionSummaryExport: vi.fn(async () => ({ status: "NOT_FOUND" })),

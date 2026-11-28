@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.hoisted(() => { process.env.OWNER_OPEN_ID = "owner-1"; });
+
 const { archiveMonthlyReportArtifactWithOwnerApproval, getMonthlyReportActiveArtifactSummary, getMonthlyReportArtifactGovernanceAuditExport, getMonthlyReportArtifactGovernanceSummary, getMonthlyReportArtifactLifecycleHistory, listMonthlyReportArtifacts } = vi.hoisted(() => ({
   archiveMonthlyReportArtifactWithOwnerApproval: vi.fn(async () => ({ outcome: "archived", artifact: { id: 7, year: 2024, month: 1, lifecycleStatus: "archived" }, availability: [], archivedAt: new Date("2026-02-02T00:00:00.000Z") })),
   getMonthlyReportActiveArtifactSummary: vi.fn(async () => ({ activeArtifactCount: 0, artifactTypeCounts: { csv: 0, html: 0, pdf: 0 }, integrity: { verifiedBundleCount: 0, excludedBundleCount: 0 } })),

@@ -80,6 +80,8 @@ export const saleCompletionInput = z.object({
     productId: z.coerce.number().int().positive("Produk wajib dipilih."),
     quantity: z.coerce.number().int().positive("Jumlah penjualan harus lebih dari nol."),
   })).min(1, "Tambahkan setidaknya satu produk ke keranjang."),
+  /** cash = tunai; card = non-tunai (EDC/QRIS/transfer). Older clients that omit it record cash. */
+  paymentMethod: z.enum(["cash", "card"]).default("cash"),
 });
 
 export const saleReversalInput = z.object({

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ImageUp, Trash2 } from "lucide-react";
+import { Download, ImageUp, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Panel, StoreMark } from "@/components/FoundationShell";
@@ -64,5 +64,12 @@ export function StoreLogoSettings() {
       </div>
       <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(event) => { void choose(event.target.files?.[0]); event.target.value = ""; }} />
     </div>
+  </Panel>;
+}
+
+/** Owner-only: download every business table as one JSON file (no password hashes). */
+export function BackupPanel() {
+  return <Panel title="Backup data" description="Unduh salinan seluruh data toko (produk, stok, penjualan, cek shift, pengguna tanpa kata sandi, laporan) dalam satu file JSON. Simpan di tempat aman, misalnya Google Drive, setidaknya seminggu sekali.">
+    <a className="button secondary" href="/api/backup" download><Download size={16} /> Unduh backup sekarang</a>
   </Panel>;
 }

@@ -45,18 +45,18 @@ export const appRouter = router({
   }),
   category: router({
     list: protectedProcedure.query(() => db.listCategories()),
-    create: protectedProcedure.input(categoryInput).mutation(({ input }) => runMutation("Kategori", () => db.createCategory(input))),
+    create: managerProcedure.input(categoryInput).mutation(({ input }) => runMutation("Kategori", () => db.createCategory(input))),
   }),
   product: router({
     list: protectedProcedure.query(() => db.listProducts()),
-    financialDetail: protectedProcedure.input(productFinancialInput).query(({ input }) => runMutation("Produk", () => db.getProductFinancialDetail(input))),
-    create: protectedProcedure.input(productInput).mutation(({ input }) => runMutation("Produk", () => db.createProduct(input))),
-    update: protectedProcedure.input(idInput.extend({ data: productInput })).mutation(({ input }) => runMutation("Produk", () => db.updateProduct(input.id, input.data))),
+    financialDetail: managerProcedure.input(productFinancialInput).query(({ input }) => runMutation("Produk", () => db.getProductFinancialDetail(input))),
+    create: managerProcedure.input(productInput).mutation(({ input }) => runMutation("Produk", () => db.createProduct(input))),
+    update: managerProcedure.input(idInput.extend({ data: productInput })).mutation(({ input }) => runMutation("Produk", () => db.updateProduct(input.id, input.data))),
   }),
   ingredient: router({
-    list: protectedProcedure.query(() => db.listIngredients()),
-    create: protectedProcedure.input(ingredientInput).mutation(({ input }) => runMutation("Bahan", () => db.createIngredient(input))),
-    update: protectedProcedure.input(idInput.extend({ data: ingredientInput })).mutation(({ input }) => runMutation("Bahan", () => db.updateIngredient(input.id, input.data))),
+    list: managerProcedure.query(() => db.listIngredients()),
+    create: managerProcedure.input(ingredientInput).mutation(({ input }) => runMutation("Bahan", () => db.createIngredient(input))),
+    update: managerProcedure.input(idInput.extend({ data: ingredientInput })).mutation(({ input }) => runMutation("Bahan", () => db.updateIngredient(input.id, input.data))),
     setShiftCheck: managerProcedure.input(idInput.extend({ shiftCheck: z.boolean() })).mutation(({ input }) => runMutation("Bahan", () => setIngredientShiftCheck(input.id, input.shiftCheck))),
   }),
   shiftCheck: router({
@@ -76,33 +76,33 @@ export const appRouter = router({
     review: managerProcedure.input(shiftCheckReviewInput).mutation(({ ctx, input }) => runMutation("Cek shift", () => reviewShiftCheck({ ...ctx.user, canReviewOwn: isStoreOwner(ctx.user, ENV.ownerOpenId) }, input))),
   }),
   stockMovement: router({
-    list: protectedProcedure.query(() => db.listStockMovements()),
-    intelligence: protectedProcedure.input(inventoryIntelligenceInput.optional()).query(({ input }) => db.getInventoryIntelligence(input)),
-    drillDown: protectedProcedure.input(inventoryMovementDrillDownInput).query(({ input }) => runMutation("Bahan", () => db.getIngredientMovementDrillDown(input))),
-    record: protectedProcedure.input(stockMovementInput).mutation(({ input }) => runMutation("Pergerakan stok", () => db.recordStockMovement(input))),
-    recordOpnameBatch: protectedProcedure.input(stockOpnameBatchInput).mutation(({ input }) => runMutation("Stock opname", () => db.recordStockOpnameBatch(input))),
-    opnameSessions: protectedProcedure.input(stockOpnameHistoryInput.optional()).query(({ input }) => db.listStockOpnameSessions(input)),
-    updateOpnameFollowUp: protectedProcedure.input(stockOpnameFollowUpInput).mutation(({ input }) => runMutation("Tindak lanjut opname", () => db.updateStockOpnameFollowUp(input))),
-    updateOpnameFollowUpNote: protectedProcedure.input(stockOpnameFollowUpNoteInput).mutation(({ input }) => runMutation("Catatan tindak lanjut opname", () => db.updateStockOpnameFollowUpNote(input))),
+    list: managerProcedure.query(() => db.listStockMovements()),
+    intelligence: managerProcedure.input(inventoryIntelligenceInput.optional()).query(({ input }) => db.getInventoryIntelligence(input)),
+    drillDown: managerProcedure.input(inventoryMovementDrillDownInput).query(({ input }) => runMutation("Bahan", () => db.getIngredientMovementDrillDown(input))),
+    record: managerProcedure.input(stockMovementInput).mutation(({ ctx, input }) => runMutation("Pergerakan stok", () => db.recordStockMovement(input, ctx.user))),
+    recordOpnameBatch: managerProcedure.input(stockOpnameBatchInput).mutation(({ ctx, input }) => runMutation("Stock opname", () => db.recordStockOpnameBatch(input, ctx.user))),
+    opnameSessions: managerProcedure.input(stockOpnameHistoryInput.optional()).query(({ input }) => db.listStockOpnameSessions(input)),
+    updateOpnameFollowUp: managerProcedure.input(stockOpnameFollowUpInput).mutation(({ input }) => runMutation("Tindak lanjut opname", () => db.updateStockOpnameFollowUp(input))),
+    updateOpnameFollowUpNote: managerProcedure.input(stockOpnameFollowUpNoteInput).mutation(({ input }) => runMutation("Catatan tindak lanjut opname", () => db.updateStockOpnameFollowUpNote(input))),
   }),
   recipe: router({
     list: protectedProcedure.query(() => db.listRecipes()),
-    save: protectedProcedure.input(recipeInput).mutation(({ input }) => runMutation("Resep", () => db.saveRecipe(input))),
+    save: managerProcedure.input(recipeInput).mutation(({ input }) => runMutation("Resep", () => db.saveRecipe(input))),
   }),
   alerts: router({
-    list: protectedProcedure.query(() => runMutation("Alert toko", () => getStoreAlerts())),
+    list: managerProcedure.query(() => runMutation("Alert toko", () => getStoreAlerts())),
   }),
   insights: router({
-    overview: protectedProcedure.input(z.object({ days: z.union([z.literal(7), z.literal(30), z.literal(90)]) }).optional()).query(({ input }) => runMutation("Insight toko", () => getStoreInsights(input?.days ?? 30))),
+    overview: managerProcedure.input(z.object({ days: z.union([z.literal(7), z.literal(30), z.literal(90)]) }).optional()).query(({ input }) => runMutation("Insight toko", () => getStoreInsights(input?.days ?? 30))),
   }),
   dashboard: router({
-    dailySettlements: protectedProcedure.input(settlementDateRangeInput.optional()).query(({ input }) => db.getDailySettlementSummary(input)),
-    financials: protectedProcedure.input(settlementDateRangeInput.optional()).query(({ input }) => db.getFinancialDashboard(input)),
-    openOpnameSessions: protectedProcedure.query(() => db.getOpenStockOpnameSummary()),
+    dailySettlements: managerProcedure.input(settlementDateRangeInput.optional()).query(({ input }) => db.getDailySettlementSummary(input)),
+    financials: managerProcedure.input(settlementDateRangeInput.optional()).query(({ input }) => db.getFinancialDashboard(input)),
+    openOpnameSessions: managerProcedure.query(() => db.getOpenStockOpnameSummary()),
   }),
   reports: router({
-    monthlySummary: protectedProcedure.input(monthlyReportInput).query(({ input }) => runMutation("Laporan bulanan", () => getMonthlyManagementReport(input))),
-    monthlyArtifacts: protectedProcedure.input(z.object({
+    monthlySummary: managerProcedure.input(monthlyReportInput).query(({ input }) => runMutation("Laporan bulanan", () => getMonthlyManagementReport(input))),
+    monthlyArtifacts: managerProcedure.input(z.object({
       year: z.number().int().min(2000).max(2200).optional(),
       month: z.number().int().min(1).max(12).optional(),
       startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -115,11 +115,11 @@ export const appRouter = router({
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Akses artefak laporan dibatasi untuk pemilik StoreOS." });
       return runMutation("Artefak laporan bulanan", () => listMonthlyReportArtifacts(ctx.user.openId, input));
     }),
-    monthlyArtifactGovernance: protectedProcedure.query(({ ctx }) => {
+    monthlyArtifactGovernance: managerProcedure.query(({ ctx }) => {
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Akses governance laporan dibatasi untuk pemilik StoreOS." });
       return runMutation("Governance artefak laporan", () => getMonthlyReportArtifactGovernanceSummary(ctx.user.openId));
     }),
-    monthlyActiveArtifactSummary: protectedProcedure.input(z.object({
+    monthlyActiveArtifactSummary: managerProcedure.input(z.object({
       startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       datePreset: z.enum(["current_month", "previous_month", "last_3_months", "current_quarter", "previous_quarter", "current_year"]).optional(),
@@ -127,12 +127,12 @@ export const appRouter = router({
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Ringkasan artefak laporan dibatasi untuk pemilik StoreOS." });
       return runMutation("Ringkasan artefak aktif", () => getMonthlyReportActiveArtifactSummary(ctx.user.openId, input));
     }),
-    generateMonthlyArtifact: protectedProcedure.input(z.object({ year: z.number().int().min(2000).max(2100), month: z.number().int().min(1).max(12) })).mutation(({ ctx, input }) => {
+    generateMonthlyArtifact: managerProcedure.input(z.object({ year: z.number().int().min(2000).max(2100), month: z.number().int().min(1).max(12) })).mutation(({ ctx, input }) => {
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Pembuatan arsip laporan dibatasi untuk pemilik StoreOS." });
       if (!isCompletedJakartaMonth(input.year, input.month)) throw new TRPCError({ code: "BAD_REQUEST", message: "Arsip hanya dapat dibuat untuk bulan Jakarta/WIB yang sudah selesai." });
       return runMutation("Arsip laporan bulanan", () => archiveMonthlyManagementReport(input.year, input.month));
     }),
-    createMonthlyRetentionSummaryExport: protectedProcedure.input(z.object({
+    createMonthlyRetentionSummaryExport: managerProcedure.input(z.object({
       startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       datePreset: z.enum(["current_month", "previous_month", "last_3_months", "current_quarter", "previous_quarter", "current_year"]).optional(),
@@ -144,19 +144,19 @@ export const appRouter = router({
       const { format, ...range } = input;
       return runMutation("Ekspor ringkasan retensi", () => createRetentionSummaryExport(ctx.user, range, format));
     }),
-    getMonthlyRetentionSummaryExport: protectedProcedure.input(z.object({ exportId: z.string().min(32).max(128) })).query(({ ctx, input }) => {
+    getMonthlyRetentionSummaryExport: managerProcedure.input(z.object({ exportId: z.string().min(32).max(128) })).query(({ ctx, input }) => {
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Ekspor ringkasan retensi dibatasi untuk pemilik StoreOS." });
       return runMutation("Ekspor ringkasan retensi", () => getRetentionSummaryExport(ctx.user, input.exportId));
     }),
-    verifyMonthlyRetentionSummaryExport: protectedProcedure.input(z.object({ exportId: z.string().min(32).max(128) })).mutation(({ ctx, input }) => {
+    verifyMonthlyRetentionSummaryExport: managerProcedure.input(z.object({ exportId: z.string().min(32).max(128) })).mutation(({ ctx, input }) => {
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Verifikasi ekspor ringkasan retensi dibatasi untuk pemilik StoreOS." });
       return runMutation("Verifikasi ekspor ringkasan retensi", () => verifyRetentionSummaryExport(ctx.user, input.exportId));
     }),
-    monthlyArtifactLifecycleHistory: protectedProcedure.input(z.object({ year: z.number().int().min(2000).max(2200), month: z.number().int().min(1).max(12) })).query(({ ctx, input }) => {
+    monthlyArtifactLifecycleHistory: managerProcedure.input(z.object({ year: z.number().int().min(2000).max(2200), month: z.number().int().min(1).max(12) })).query(({ ctx, input }) => {
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Akses riwayat lifecycle laporan dibatasi untuk pemilik StoreOS." });
       return runMutation("Riwayat lifecycle artefak", () => getMonthlyReportArtifactLifecycleHistory(input.year, input.month, ctx.user.openId));
     }),
-    monthlyArtifactGovernanceAuditExport: protectedProcedure.input(z.object({
+    monthlyArtifactGovernanceAuditExport: managerProcedure.input(z.object({
       year: z.number().int().min(2000).max(2200).optional(),
       month: z.number().int().min(1).max(12).optional(),
       lifecycleStatus: z.enum(["generated", "verified", "retained", "eligible_for_archive", "archived"]).optional(),
@@ -166,7 +166,7 @@ export const appRouter = router({
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Ekspor audit governance dibatasi untuk pemilik StoreOS." });
       return runMutation("Ekspor audit governance", () => getMonthlyReportArtifactGovernanceAuditExport(ctx.user.openId, input ?? {}));
     }),
-    generateMonthlyArtifactGovernanceAuditExport: protectedProcedure.input(z.object({
+    generateMonthlyArtifactGovernanceAuditExport: managerProcedure.input(z.object({
       year: z.number().int().min(2000).max(2200).optional(),
       month: z.number().int().min(1).max(12).optional(),
       lifecycleStatus: z.enum(["generated", "verified", "retained", "eligible_for_archive", "archived"]).optional(),
@@ -182,14 +182,14 @@ export const appRouter = router({
         return artifact;
       });
     }),
-    verifyMonthlyArtifactGovernanceAuditExport: protectedProcedure.input(z.object({
+    verifyMonthlyArtifactGovernanceAuditExport: managerProcedure.input(z.object({
       exportId: z.string().min(32).max(128),
       bytesBase64: z.string().min(4).max(14_000_000),
     })).mutation(({ ctx, input }) => {
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Verifikasi ekspor audit governance dibatasi untuk pemilik StoreOS." });
       return runMutation("Verifikasi ekspor audit governance", () => Promise.resolve(verifyGovernanceAuditExportBytes(input.exportId, input.bytesBase64)));
     }),
-    monthlyArtifactGovernanceAuditQrPolicyExport: protectedProcedure.input(z.object({
+    monthlyArtifactGovernanceAuditQrPolicyExport: managerProcedure.input(z.object({
       startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       datePreset: z.enum(["today", "last_7_days", "last_30_days", "current_month", "previous_month", "last_3_months", "last_12_months", "current_quarter", "previous_quarter", "current_year"]).optional(),
@@ -201,7 +201,7 @@ export const appRouter = router({
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Ekspor audit kebijakan QR dibatasi untuk pemilik StoreOS." });
       return runMutation("Ekspor audit kebijakan QR", () => getGovernanceAuditQrPolicyAuditExport(ctx.user.openId, input ?? {}));
     }),
-    generateMonthlyArtifactGovernanceAuditQrPolicyExport: protectedProcedure.input(z.object({
+    generateMonthlyArtifactGovernanceAuditQrPolicyExport: managerProcedure.input(z.object({
       startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       datePreset: z.enum(["today", "last_7_days", "last_30_days", "current_month", "previous_month", "last_3_months", "last_12_months", "current_quarter", "previous_quarter", "current_year"]).optional(),
@@ -215,14 +215,14 @@ export const appRouter = router({
       const { format, ...filters } = input;
       return runMutation("Ekspor audit kebijakan QR", () => generateGovernanceAuditQrPolicyAuditArtifact(ctx.user.openId, filters, format));
     }),
-    verifyMonthlyArtifactGovernanceAuditQrPolicyExport: protectedProcedure.input(z.object({
+    verifyMonthlyArtifactGovernanceAuditQrPolicyExport: managerProcedure.input(z.object({
       exportId: z.string().min(32).max(128),
       bytesBase64: z.string().min(4).max(14_000_000),
     })).mutation(({ ctx, input }) => {
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Verifikasi ekspor audit kebijakan QR dibatasi untuk pemilik StoreOS." });
       return runMutation("Verifikasi ekspor audit kebijakan QR", () => Promise.resolve(verifyGovernanceAuditQrPolicyAuditBytes(input.exportId, input.bytesBase64)));
     }),
-    monthlyArtifactGovernanceAuditQrPolicyReceiptExport: protectedProcedure.input(z.object({
+    monthlyArtifactGovernanceAuditQrPolicyReceiptExport: managerProcedure.input(z.object({
       startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       datePreset: z.enum(["today", "last_7_days", "last_30_days", "current_month", "previous_month", "last_3_months", "last_12_months", "current_quarter", "previous_quarter", "current_year"]).optional(),
@@ -237,7 +237,7 @@ export const appRouter = router({
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Ekspor gabungan kebijakan dan receipt QR dibatasi untuk pemilik StoreOS." });
       return runMutation("Ekspor gabungan kebijakan dan receipt QR", () => getGovernanceAuditQrPolicyReceiptAuditExport(ctx.user.openId, input ?? {}));
     }),
-    generateMonthlyArtifactGovernanceAuditQrPolicyReceiptExport: protectedProcedure.input(z.object({
+    generateMonthlyArtifactGovernanceAuditQrPolicyReceiptExport: managerProcedure.input(z.object({
       startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       datePreset: z.enum(["today", "last_7_days", "last_30_days", "current_month", "previous_month", "last_3_months", "last_12_months", "current_quarter", "previous_quarter", "current_year"]).optional(),
@@ -254,14 +254,14 @@ export const appRouter = router({
       const { format, ...filters } = input;
       return runMutation("Ekspor gabungan kebijakan dan receipt QR", () => generateGovernanceAuditQrPolicyReceiptAuditArtifact(ctx.user.openId, filters, format));
     }),
-    verifyMonthlyArtifactGovernanceAuditQrPolicyReceiptExport: protectedProcedure.input(z.object({
+    verifyMonthlyArtifactGovernanceAuditQrPolicyReceiptExport: managerProcedure.input(z.object({
       exportId: z.string().min(32).max(160),
       bytesBase64: z.string().min(4).max(14_000_000),
     })).mutation(({ ctx, input }) => {
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Verifikasi ekspor gabungan kebijakan dan receipt QR dibatasi untuk pemilik StoreOS." });
       return runMutation("Verifikasi ekspor gabungan kebijakan dan receipt QR", () => Promise.resolve(verifyGovernanceAuditQrPolicyReceiptAuditBytes(input.exportId, input.bytesBase64)));
     }),
-    issueMonthlyArtifactGovernanceAuditVerificationReceipt: protectedProcedure.input(z.object({
+    issueMonthlyArtifactGovernanceAuditVerificationReceipt: managerProcedure.input(z.object({
       exportId: z.string().min(32).max(128),
       bytesBase64: z.string().min(4).max(14_000_000),
       receiptFormat: z.enum(["csv", "pdf"]),
@@ -276,21 +276,21 @@ export const appRouter = router({
         return issueGovernanceAuditVerificationReceipt(ctx.user.openId, { ...input, qrValidityMinutes: policy.validityMinutes, qrPolicyContext });
       });
     }),
-    getMonthlyArtifactGovernanceAuditQrExpiryPolicy: protectedProcedure.query(({ ctx }) => {
+    getMonthlyArtifactGovernanceAuditQrExpiryPolicy: managerProcedure.query(({ ctx }) => {
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Pengaturan masa berlaku QR dibatasi untuk pemilik StoreOS." });
       return runMutation("Pengaturan masa berlaku QR", () => db.getGovernanceAuditQrExpiryPolicy(ctx.user.openId));
     }),
-    updateMonthlyArtifactGovernanceAuditQrExpiryPolicy: protectedProcedure.input(z.object({
+    updateMonthlyArtifactGovernanceAuditQrExpiryPolicy: managerProcedure.input(z.object({
       validityMinutes: z.number().int().min(5).max(10_080),
     })).mutation(({ ctx, input }) => {
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Pengaturan masa berlaku QR dibatasi untuk pemilik StoreOS." });
       return runMutation("Pengaturan masa berlaku QR", () => db.updateGovernanceAuditQrExpiryPolicy(ctx.user.openId, input.validityMinutes, ctx.user.openId));
     }),
-    listMonthlyArtifactGovernanceAuditQrExpiryPolicyHistory: protectedProcedure.query(({ ctx }) => {
+    listMonthlyArtifactGovernanceAuditQrExpiryPolicyHistory: managerProcedure.query(({ ctx }) => {
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Riwayat kebijakan QR dibatasi untuk pemilik StoreOS." });
       return runMutation("Riwayat kebijakan QR", () => db.listGovernanceAuditQrExpiryPolicyHistory(ctx.user.openId));
     }),
-    revokeMonthlyArtifactGovernanceAuditVerificationQr: protectedProcedure.input(z.object({
+    revokeMonthlyArtifactGovernanceAuditVerificationQr: managerProcedure.input(z.object({
       referenceId: z.string().regex(/^qr_[a-f0-9]{32}$/),
       exportId: z.string().min(32).max(128),
       receiptId: z.string().min(32).max(160),
@@ -315,13 +315,13 @@ export const appRouter = router({
         return { ...result, message: result.outcome === "revoked" ? "Referensi QR telah dicabut." : "Referensi QR sudah dicabut sebelumnya." };
       });
     }),
-    getMonthlyArtifactGovernanceAuditQrRevocation: protectedProcedure.input(z.object({
+    getMonthlyArtifactGovernanceAuditQrRevocation: managerProcedure.input(z.object({
       referenceId: z.string().regex(/^qr_[a-f0-9]{32}$/),
     })).query(({ ctx, input }) => {
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Riwayat pencabutan QR audit dibatasi untuk pemilik StoreOS." });
       return runMutation("Riwayat pencabutan QR audit", () => db.getGovernanceAuditQrRevocation(ctx.user.openId, input.referenceId));
     }),
-    resolveMonthlyArtifactGovernanceAuditVerificationQr: protectedProcedure.input(z.object({
+    resolveMonthlyArtifactGovernanceAuditVerificationQr: managerProcedure.input(z.object({
       referenceId: z.string().regex(/^qr_[a-f0-9]{32}$/),
       exportId: z.string().min(32).max(128),
       receiptId: z.string().min(32).max(160),
@@ -329,18 +329,21 @@ export const appRouter = router({
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Verifikasi QR ekspor audit dibatasi untuk pemilik StoreOS." });
       return runMutation("Verifikasi QR ekspor audit", () => resolveGovernanceAuditVerificationQr(ctx.user.openId, input));
     }),
-    archiveMonthlyArtifact: protectedProcedure.input(z.object({ year: z.number().int().min(2000).max(2200), month: z.number().int().min(1).max(12) })).mutation(({ ctx, input }) => {
+    archiveMonthlyArtifact: managerProcedure.input(z.object({ year: z.number().int().min(2000).max(2200), month: z.number().int().min(1).max(12) })).mutation(({ ctx, input }) => {
       if (!canAccessMonthlyReportArtifacts(ctx.user)) throw new TRPCError({ code: "FORBIDDEN", message: "Arsip laporan dibatasi untuk pemilik StoreOS." });
       return runMutation("Arsip artefak laporan", () => archiveMonthlyReportArtifactWithOwnerApproval(input.year, input.month, ctx.user.openId, ctx.user.openId));
     }),
   }),
   sale: router({
-    list: protectedProcedure.query(() => db.listSales()),
-    complete: protectedProcedure.input(saleCompletionInput).mutation(({ input }) => runMutation("Penjualan", () => db.completeSale(input))),
-    reverse: protectedProcedure.input(saleReversalInput).mutation(({ input }) => runMutation("Pembatalan transaksi", () => db.reverseSale(input))),
-    partialRefund: protectedProcedure.input(partialRefundInput).mutation(({ input }) => runMutation("Refund sebagian", () => db.partialRefundSaleItem(input))),
-    exchange: protectedProcedure.input(exchangeInput).mutation(({ input }) => runMutation("Penukaran item", () => db.exchangeSaleItem(input))),
-    settleExchange: protectedProcedure.input(exchangeSettlementInput).mutation(({ input }) => runMutation("Pembayaran penukaran", () => db.settleExchange(input))),
+    /** A kasir sees only the sales they rang up; owner/sysadmin see every sale. */
+    list: protectedProcedure.query(({ ctx }) => db.listSales(canManageStore(ctx.user, ENV.ownerOpenId) ? {} : { cashierUserId: ctx.user.id })),
+    catalog: protectedProcedure.query(() => runMutation("Katalog POS", () => db.listSellableProducts())),
+    complete: protectedProcedure.input(saleCompletionInput).mutation(({ ctx, input }) => runMutation("Penjualan", () => db.completeSale(input, ctx.user))),
+    // Void, refund and exchanges need the owner or an admin sistem (anti-fraud): a kasir cannot reverse their own sales.
+    reverse: managerProcedure.input(saleReversalInput).mutation(({ ctx, input }) => runMutation("Pembatalan transaksi", () => db.reverseSale(input, ctx.user))),
+    partialRefund: managerProcedure.input(partialRefundInput).mutation(({ ctx, input }) => runMutation("Refund sebagian", () => db.partialRefundSaleItem(input, ctx.user))),
+    exchange: managerProcedure.input(exchangeInput).mutation(({ ctx, input }) => runMutation("Penukaran item", () => db.exchangeSaleItem(input, ctx.user))),
+    settleExchange: managerProcedure.input(exchangeSettlementInput).mutation(({ ctx, input }) => runMutation("Pembayaran penukaran", () => db.settleExchange(input, ctx.user))),
   }),
   users: router({
     list: managerProcedure.query(() => db.listMemberAccounts()),

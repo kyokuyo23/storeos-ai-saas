@@ -43,6 +43,13 @@
       "when": 1791880038015,
       "tag": "0005_store_logo",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795861463935,
+      "tag": "0006_fraud_controls",
+      "breakpoints": true
     }
   ]
 }

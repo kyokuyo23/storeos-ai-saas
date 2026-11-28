@@ -23,10 +23,10 @@ describe("sale reversal transaction", () => {
     ]);
     const result = await reverseSaleInTransaction(state.tx, { saleId: 51, type: "refund", reason: "Pesanan dikembalikan" });
     expect(result).toMatchObject({ id: 51, receiptNumber: "TRX-01", status: "refunded" });
-    expect(state.updates).toEqual([{ currentStock: 2 }, { currentStock: 40 }, { status: "refunded", reversedAt: expect.any(Date), reversalReason: "Pesanan dikembalikan" }]);
+    expect(state.updates).toEqual([{ currentStock: 2 }, { currentStock: 40 }, { status: "refunded", reversedAt: expect.any(Date), reversalReason: "Pesanan dikembalikan", reversedByUserId: null, reversedByName: null }]);
     expect(state.inserts).toEqual([[
-      { ingredientId: 11, saleId: 51, type: "refund", quantityDelta: 0.4, balanceAfter: 2, note: "Refund TRX-01 — Pesanan dikembalikan" },
-      { ingredientId: 12, saleId: 51, type: "refund", quantityDelta: 30, balanceAfter: 40, note: "Refund TRX-01 — Pesanan dikembalikan" },
+      { ingredientId: 11, saleId: 51, type: "refund", quantityDelta: 0.4, balanceAfter: 2, note: "Refund TRX-01 — Pesanan dikembalikan", actorName: null },
+      { ingredientId: 12, saleId: 51, type: "refund", quantityDelta: 30, balanceAfter: 40, note: "Refund TRX-01 — Pesanan dikembalikan", actorName: null },
     ]]);
   });
 

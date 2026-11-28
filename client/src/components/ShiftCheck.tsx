@@ -152,7 +152,9 @@ function ShiftCheckDetail({ id, canManage, myId, onClose, onReviewed }: { id: nu
       <div><span>Void / refund</span><strong>{rupiah(check.voidRefundValue)}</strong></div>
       <div><span>Seharusnya (penjualan bersih)</span><strong>{rupiah(check.netSales)}</strong></div>
       <div><span>Diterima</span><strong>{rupiah(received)}</strong><small>Tunai {rupiah(check.countedCash)} − modal {rupiah(check.openingCash)} + non-tunai {rupiah(check.countedNonCash)}</small></div>
-      <div className={check.incomeVariance < 0 ? "neg" : check.incomeVariance > 0 ? "pos" : ""}><span>Selisih pemasukan</span><strong>{signed(check.incomeVariance, rupiah)}</strong></div>
+      <div className={check.cashVariance < 0 ? "neg" : check.cashVariance > 0 ? "pos" : ""}><span>Tunai: seharusnya → diterima</span><strong>{signed(check.cashVariance, rupiah)}</strong><small>{rupiah(check.expectedCash)} → {rupiah(check.countedCash - check.openingCash)}</small></div>
+      <div className={check.nonCashVariance < 0 ? "neg" : check.nonCashVariance > 0 ? "pos" : ""}><span>Non-tunai: seharusnya → diterima</span><strong>{signed(check.nonCashVariance, rupiah)}</strong><small>{rupiah(check.expectedNonCash)} → {rupiah(check.countedNonCash)}</small></div>
+      <div className={check.incomeVariance < 0 ? "neg" : check.incomeVariance > 0 ? "pos" : ""}><span>Total selisih pemasukan</span><strong>{signed(check.incomeVariance, rupiah)}</strong></div>
     </div>
     <h4>Foto bukti</h4>
     <div className="shift-photos readonly">{check.photos.map((photo, index) => <a key={photo.id} href={`/api/shift-checks/photos/${photo.id}`} target="_blank" rel="noreferrer"><img src={`/api/shift-checks/photos/${photo.id}`} alt={`Foto bukti ${index + 1}`} loading="lazy" /></a>)}</div>

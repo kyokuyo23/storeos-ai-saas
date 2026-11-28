@@ -6,6 +6,7 @@ import { getSessionCookieOptions } from "./cookies";
 import { ENV } from "./env";
 import { sdk } from "./sdk";
 import { isOwnerUsername, normalizeUsername, verifyPassword } from "../userAccounts";
+import { clearLoginFailures, clientIp, lockedMinutes, recordLoginFailure, throttleKeys } from "../loginThrottle";
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
 const FAILURE_DELAY_MS = 600;
@@ -44,25 +45,39 @@ export function registerOwnerLoginRoutes(app: Express) {
     const token = await sdk.createSessionToken(ENV.ownerOpenId, { name: "Pemilik", expiresInMs: ONE_YEAR_MS });
     res.cookie(COOKIE_NAME, token, { ...getSessionCookieOptions(req), sameSite: "lax", maxAge: ONE_YEAR_MS });
   };
-  const fail = async (res: Response, message = "Nama pengguna atau kata sandi salah.") => {
+  const fail = async (res: Response, keys: { user: string; ip: string }, message = "Nama pengguna atau kata sandi salah.") => {
+    await recordLoginFailure(keys).catch((error) => console.error("[Login] throttle write failed", error));
     await sleep(FAILURE_DELAY_MS);
     res.status(401).json({ error: message });
   };
+  /** 429 when the username or the client IP is locked after repeated failures. */
+  const rejectIfLocked = async (res: Response, keys: { user: string; ip: string }) => {
+    const minutes = await lockedMinutes(keys);
+    if (!minutes) return false;
+    res.status(429).json({ error: `Terlalu banyak percobaan login. Coba lagi dalam ${minutes} menit.` });
+    return true;
+  };
 
-  /** Owner-only login (password only), kept for existing clients. */
-  app.post("/api/auth/owner-login", async (req: Request, res: Response) => {
+  const ownerLogin = async (req: Request, res: Response, password: unknown, keys: { user: string; ip: string }) => {
     const problem = ownerLoginConfigProblem(ENV);
     if (problem) {
       res.status(503).json({ error: problem });
       return;
     }
-    if (!ownerPasswordMatches(req.body?.password, ENV.ownerPassword)) {
-      await fail(res, "Kata sandi salah.");
+    if (await rejectIfLocked(res, keys)) return;
+    if (!ownerPasswordMatches(password, ENV.ownerPassword)) {
+      await fail(res, keys);
       return;
     }
+    await issueOwnerSession(req, res);
+    await clearLoginFailures(keys);
+    res.json({ ok: true, role: "owner" });
+  };
+
+  /** Owner-only login (password only), kept for existing clients. */
+  app.post("/api/auth/owner-login", async (req: Request, res: Response) => {
     try {
-      await issueOwnerSession(req, res);
-      res.json({ ok: true });
+      await ownerLogin(req, res, req.body?.password, throttleKeys("pemilik", clientIp(req)));
     } catch (error) {
       console.error("[OwnerLogin] failed", error);
       res.status(500).json({ error: "Login gagal. Periksa koneksi database." });
@@ -79,30 +94,23 @@ export function registerOwnerLoginRoutes(app: Express) {
     }
     try {
       if (isOwnerUsername(username)) {
-        const problem = ownerLoginConfigProblem(ENV);
-        if (problem) {
-          res.status(503).json({ error: problem });
-          return;
-        }
-        if (!ownerPasswordMatches(password, ENV.ownerPassword)) {
-          await fail(res);
-          return;
-        }
-        await issueOwnerSession(req, res);
-        res.json({ ok: true, role: "owner" });
+        await ownerLogin(req, res, password, throttleKeys("pemilik", clientIp(req)));
         return;
       }
+      const keys = throttleKeys(username, clientIp(req));
+      if (await rejectIfLocked(res, keys)) return;
       const member = await db.getMemberByUsername(username);
       const valid = member?.passwordHash ? await verifyPassword(password, member.passwordHash) : false;
       if (!member || !valid || member.role !== "user") {
-        await fail(res);
+        await fail(res, keys);
         return;
       }
       if (!member.isActive) {
-        await fail(res, "Akun ini dinonaktifkan. Hubungi pemilik toko.");
+        await fail(res, keys, "Akun ini dinonaktifkan. Hubungi pemilik toko.");
         return;
       }
       await db.recordMemberSignIn(member.id);
+      await clearLoginFailures(keys);
       const token = await sdk.createSessionToken(member.openId, { name: member.name || member.username || "Member", expiresInMs: MEMBER_SESSION_MS, sessionVersion: member.sessionVersion });
       res.cookie(COOKIE_NAME, token, { ...getSessionCookieOptions(req), sameSite: "lax", maxAge: MEMBER_SESSION_MS });
       res.json({ ok: true, role: "member" });

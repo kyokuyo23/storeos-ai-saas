@@ -85,3 +85,15 @@ Pemilik/admin sistem membuka cek: tabel bahan (saldo sistem saat dikirim, hitung
 | AC-06 | Kasir tidak dapat meninjau, menandai bahan, atau melihat cek/foto kasir lain |
 | AC-07 | Admin sistem tidak dapat meninjau ceknya sendiri; cek tidak dapat ditinjau dua kali |
 | AC-08 | Cek menunggu persetujuan muncul di Alerts |
+
+
+## Tambahan v1.1 (28 November 2026) — kontrol anti-fraud kasir
+
+| ID | Persyaratan |
+|---|---|
+| FR-13 | Penjualan menyimpan kasir (akun & nama) dan metode bayar: Tunai atau Non-tunai (QRIS/EDC/transfer) |
+| FR-14 | Rekonsiliasi pemasukan dipisah: tunai seharusnya = penjualan bersih tunai; non-tunai seharusnya = penjualan bersih non-tunai; selisih masing-masing ditampilkan |
+| FR-15 | Void, refund, refund sebagian, tukar barang dan pembayaran tambahan tukar hanya oleh pemilik/admin sistem dan mencatat pelakunya |
+| FR-16 | Setiap pergerakan stok (penjualan, pembatalan, pembelian, waste, penyesuaian, opname) mencatat pelakunya |
+| FR-17 | Kasir hanya mengakses POS, Sales miliknya, dan Cek Shift; katalog POS hanya memberi status "Tersedia/Stok bahan habis" tanpa saldo |
+| FR-18 | Login dikunci 15 menit setelah 5 kali gagal per nama pengguna+perangkat, atau 20 kali per IP |

@@ -24,13 +24,13 @@ describe("partial sale-line refunds", () => {
       [{ quantity: 1 }],
       [{ id: 11, currentStock: 1.6 }, { id: 12, currentStock: 10 }],
     ]);
-    const result = await partialRefundInTransaction(state.tx, { saleId: 51, saleItemId: 61, quantity: 1, reason: "Satu gelas dikembalikan" });
+    const result = await partialRefundInTransaction(state.tx, { saleId: 51, saleItemId: 61, quantity: 1, reason: "Satu gelas dikembalikan", createdByUserId: null, createdByName: null });
     expect(result).toMatchObject({ saleId: 51, saleItemId: 61, quantity: 1, remainingQuantity: 1 });
-    expect(state.inserts[0]).toEqual({ saleId: 51, saleItemId: 61, quantity: 1, reason: "Satu gelas dikembalikan" });
+    expect(state.inserts[0]).toEqual({ saleId: 51, saleItemId: 61, quantity: 1, reason: "Satu gelas dikembalikan", createdByUserId: null, createdByName: null });
     expect(state.updates).toEqual([{ currentStock: 1.8 }, { currentStock: 25 }, { status: "partially_refunded" }]);
     expect(state.inserts[1]).toEqual([
-      { ingredientId: 11, saleId: 51, saleItemId: 61, partialRefundId: 71, type: "partial_refund", quantityDelta: 0.2, balanceAfter: 1.8, note: "Refund sebagian TRX-01 · item #61 ×1 — Satu gelas dikembalikan" },
-      { ingredientId: 12, saleId: 51, saleItemId: 61, partialRefundId: 71, type: "partial_refund", quantityDelta: 15, balanceAfter: 25, note: "Refund sebagian TRX-01 · item #61 ×1 — Satu gelas dikembalikan" },
+      { ingredientId: 11, saleId: 51, saleItemId: 61, partialRefundId: 71, type: "partial_refund", quantityDelta: 0.2, balanceAfter: 1.8, note: "Refund sebagian TRX-01 · item #61 ×1 — Satu gelas dikembalikan", actorName: null },
+      { ingredientId: 12, saleId: 51, saleItemId: 61, partialRefundId: 71, type: "partial_refund", quantityDelta: 15, balanceAfter: 25, note: "Refund sebagian TRX-01 · item #61 ×1 — Satu gelas dikembalikan", actorName: null },
     ]);
   });
 

@@ -87,8 +87,16 @@ export const sales = pgTable("sales", {
   completedAt: timestamp("completedAt").defaultNow().notNull(),
   reversedAt: timestamp("reversedAt"),
   reversalReason: text("reversalReason"),
+  /** Tunai (cash) or non-tunai (card = EDC/QRIS/transfer); drives the end-of-shift cash split. */
+  paymentMethod: paymentMethod("paymentMethod").default("cash").notNull(),
+  /** Who rang up the sale (null for sales recorded before attribution existed). */
+  cashierUserId: int("cashierUserId").references(() => users.id, { onDelete: "restrict" }),
+  cashierName: varchar("cashierName", { length: 120 }),
+  /** Who voided/refunded the whole sale. */
+  reversedByUserId: int("reversedByUserId").references(() => users.id, { onDelete: "restrict" }),
+  reversedByName: varchar("reversedByName", { length: 120 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-});
+}, (table) => [index("sales_completed_idx").on(table.completedAt), index("sales_cashier_idx").on(table.cashierUserId, table.completedAt)]);
 
 export const saleItems = pgTable("saleItems", {
   id: id(),
@@ -117,6 +125,9 @@ export const partialRefunds = pgTable("partialRefunds", {
   saleItemId: int("saleItemId").notNull().references(() => saleItems.id, { onDelete: "restrict" }),
   quantity: int("quantity").notNull(),
   reason: text("reason"),
+  /** Who approved the partial refund. */
+  createdByUserId: int("createdByUserId").references(() => users.id, { onDelete: "restrict" }),
+  createdByName: varchar("createdByName", { length: 120 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (table) => [index("partial_refunds_sale_idx").on(table.saleId), index("partial_refunds_item_idx").on(table.saleItemId)]);
 
@@ -130,6 +141,9 @@ export const exchanges = pgTable("exchanges", {
   replacementTotal: decimal("replacementTotal", { precision: 14, scale: 2, mode: "number" }).notNull(),
   paymentAdjustment: decimal("paymentAdjustment", { precision: 14, scale: 2, mode: "number" }).default(0).notNull(),
   reason: text("reason"),
+  /** Who approved the exchange. */
+  createdByUserId: int("createdByUserId").references(() => users.id, { onDelete: "restrict" }),
+  createdByName: varchar("createdByName", { length: 120 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (table) => [index("exchanges_sale_idx").on(table.saleId), index("exchanges_sale_item_idx").on(table.saleItemId)]);
 
@@ -161,6 +175,9 @@ export const exchangeSettlements = pgTable("exchangeSettlements", {
   exchangeId: int("exchangeId").notNull().unique().references(() => exchanges.id, { onDelete: "restrict" }),
   amount: decimal("amount", { precision: 14, scale: 2, mode: "number" }).notNull(),
   paymentMethod: paymentMethod("paymentMethod").notNull(),
+  /** Who collected the extra payment. */
+  createdByUserId: int("createdByUserId").references(() => users.id, { onDelete: "restrict" }),
+  createdByName: varchar("createdByName", { length: 120 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
@@ -175,6 +192,8 @@ export const stockMovements = pgTable("stockMovements", {
   quantityDelta: decimal("quantityDelta", { precision: 14, scale: 3, mode: "number" }).notNull(),
   balanceAfter: decimal("balanceAfter", { precision: 14, scale: 3, mode: "number" }).notNull(),
   note: text("note"),
+  /** Who recorded the movement (sale, reversal, purchase, waste, adjustment, opname). */
+  actorName: varchar("actorName", { length: 120 }),
   occurredAt: timestamp("occurredAt").defaultNow().notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (table) => [index("stock_movements_ingredient_occurred_idx").on(table.ingredientId, table.occurredAt), index("stock_movements_sale_idx").on(table.saleId), index("stock_movements_sale_item_idx").on(table.saleItemId), index("stock_movements_exchange_idx").on(table.exchangeId)]);
@@ -439,6 +458,11 @@ export const shiftChecks = pgTable("shiftChecks", {
   countedNonCash: decimal("countedNonCash", { precision: 14, scale: 2, mode: "number" }).notNull(),
   /** (countedCash − openingCash + countedNonCash) − netSales. */
   incomeVariance: decimal("incomeVariance", { precision: 14, scale: 2, mode: "number" }).notNull(),
+  /** Split by payment method: expected = net sales paid that way; variance = received − expected. */
+  expectedCash: decimal("expectedCash", { precision: 14, scale: 2, mode: "number" }).default(0).notNull(),
+  expectedNonCash: decimal("expectedNonCash", { precision: 14, scale: 2, mode: "number" }).default(0).notNull(),
+  cashVariance: decimal("cashVariance", { precision: 14, scale: 2, mode: "number" }).default(0).notNull(),
+  nonCashVariance: decimal("nonCashVariance", { precision: 14, scale: 2, mode: "number" }).default(0).notNull(),
   submittedAt: timestamp("submittedAt").defaultNow().notNull(),
   reviewedByUserId: int("reviewedByUserId").references(() => users.id, { onDelete: "restrict" }),
   reviewedByName: varchar("reviewedByName", { length: 120 }),
@@ -476,3 +500,11 @@ export type MonthlyReportArtifact = typeof monthlyReportArtifacts.$inferSelect;
 export type RetentionSummaryExportRow = typeof retentionSummaryExports.$inferSelect;
 
 export type StoredObjectRow = typeof storedObjects.$inferSelect;
+
+/** Failed-login counters per username ("u:<name>") and per client IP ("ip:<addr>"), for lockout. */
+export const loginThrottle = pgTable("loginThrottle", {
+  key: varchar("key", { length: 200 }).primaryKey(),
+  failures: int("failures").default(0).notNull(),
+  windowStartedAt: timestamp("windowStartedAt").defaultNow().notNull(),
+  lockedUntil: timestamp("lockedUntil"),
+});

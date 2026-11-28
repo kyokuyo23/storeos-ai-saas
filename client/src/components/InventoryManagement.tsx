@@ -8,7 +8,8 @@ import { inventoryEmptyStates } from "@/lib/emptyStates";
 import { getSettlementDatePresets, jakartaDateValue } from "@/lib/settlementDateRanges";
 import "@/lib/inventoryIntelligence.css";
 import { filterVarianceRowsByTolerance, sortVarianceRows, type VarianceSort, type VarianceToleranceFilter } from "@/lib/varianceToleranceFilter";
-import { exportHighValueVarianceCsv, exportHighValueVariancePdf } from "@/lib/varianceExport";
+// jsPDF is large: the variance export module is loaded only when an export button is pressed.
+const loadVarianceExport = () => import("@/lib/varianceExport");
 import { PeriodicVarianceTrendChart } from "./PeriodicVarianceTrendChart";
 import { analyzeRepeatedVariances, PeriodVarianceRecord } from "@/lib/repeatedVariance";
 
@@ -192,11 +193,11 @@ export function InventoryManagement() {
             <button
               type="button"
               className="button secondary compact-button"
-              onClick={() => {
+              onClick={async () => {
                 if (!orderedVarianceRows.length) return toast.error("Tidak ada data varians untuk diekspor pada periode ini.");
                 const startDate = new Date(varianceStartDate + "T00:00:00+07:00");
                 const endDate = new Date(varianceEndDate + "T23:59:59+07:00");
-                exportHighValueVarianceCsv(orderedVarianceRows, startDate, endDate, auditNote);
+                (await loadVarianceExport()).exportHighValueVarianceCsv(orderedVarianceRows, startDate, endDate, auditNote);
                 toast.success("Laporan CSV berhasil diunduh dengan catatan audit.");
               }}
               disabled={!orderedVarianceRows.length}
@@ -206,11 +207,11 @@ export function InventoryManagement() {
             <button
               type="button"
               className="button secondary compact-button"
-              onClick={() => {
+              onClick={async () => {
                 if (!orderedVarianceRows.length) return toast.error("Tidak ada data varians untuk diekspor pada periode ini.");
                 const startDate = new Date(varianceStartDate + "T00:00:00+07:00");
                 const endDate = new Date(varianceEndDate + "T23:59:59+07:00");
-                exportHighValueVariancePdf(orderedVarianceRows, startDate, endDate, auditNote);
+                (await loadVarianceExport()).exportHighValueVariancePdf(orderedVarianceRows, startDate, endDate, auditNote);
                 toast.success("Laporan PDF berhasil diunduh dengan catatan audit.");
               }}
               disabled={!orderedVarianceRows.length}

@@ -10,7 +10,7 @@ Branch: `vercel-deploy`. Vercel membaca `vercel.json`: frontend (`dist/public`) 
 ## Environment Variables (Settings → Environment Variables)
 | Nama | Wajib | Keterangan |
 |---|---|---|
-| `DATABASE_URL` | ya | Supabase (PostgreSQL) lewat **Transaction pooler** (port **6543**), plus `?sslmode=require`. Contoh: `postgresql://postgres.<ref>:<PASSWORD>@aws-0-<region>.pooler.supabase.com:6543/postgres?sslmode=require` (Supabase → Connect → Transaction pooler). |
+| `DATABASE_URL` | ya | PostgreSQL **Neon** (proyek `storeos`, region Singapore) memakai **pooled connection** (host berakhiran `-pooler`), plus `?sslmode=require`. Ambil di Neon Console → proyek `storeos` → **Connect** → centang *Connection pooling* → salin. Neon gratis tidak dijeda: database tidur saat sepi dan bangun sendiri (±1 detik) saat web dibuka. Supabase (Transaction pooler, port 6543) tetap didukung. |
 | `JWT_SECRET` | ya | String acak panjang (cookie sesi). |
 | `OWNER_OPEN_ID` | ya | ID tetap pemilik, mis. `owner-1` (tidak boleh diawali `cron_`). Akun ini otomatis admin. |
 | `CRON_SECRET` | ya (arsip otomatis) | String acak (min. 16 karakter). Vercel Cron mengirimkannya sebagai `Authorization: Bearer …` ke `/api/scheduled/monthly-management-report`; tanpa variabel ini cron ditolak (401). |
@@ -49,3 +49,14 @@ Migrasi kolom akun: `supabase/migrations/20261013000000_storeos_user_accounts.sq
 ## Catatan
 - Arsip laporan bulanan: `vercel.json` menjadwalkan Vercel Cron setiap hari 17:10 UTC (00:10 WIB); hanya pada tanggal 1 (WIB) arsip bulan sebelumnya dibuat, hari lain dilewati. Pemilik juga bisa membuat arsip bulan yang sudah selesai secara manual di Reports → Artefak laporan tersimpan → **Buat arsip**. Arsip bersifat write-once per bulan.
 - Analitik Umami hanya dimuat bila `VITE_ANALYTICS_ENDPOINT` dan `VITE_ANALYTICS_WEBSITE_ID` diisi.
+
+
+## Peran & kontrol anti-fraud (28 Nov 2026)
+
+- **Kasir** hanya membuka **POS, Sales (transaksinya sendiri), Cek Shift**. Saldo stok, biaya, laporan, Settings dan Pengguna khusus pemilik / admin sistem — dicek di server, sehingga hitung buta di Cek Shift tidak bisa diakali.
+- **Void, refund, refund sebagian dan tukar barang** hanya oleh pemilik / admin sistem.
+- Setiap penjualan mencatat **kasir** dan **metode bayar** (Tunai / Non-tunai: QRIS, EDC, transfer). Void/refund/tukar dan setiap pergerakan stok mencatat **siapa** yang melakukannya.
+- Cek Shift memisahkan selisih **tunai** dan **non-tunai**.
+- **Login terkunci 15 menit** setelah 5 kali salah dari perangkat yang sama (atau 20 kali dari satu IP).
+- **Backup**: Settings → *Backup data* → **Unduh backup sekarang** (khusus pemilik; JSON tanpa hash kata sandi). Lakukan minimal seminggu sekali.
+- Migrasi: `drizzle/pg/0006_fraud_controls.sql` (salinan Supabase: `supabase/migrations/20261128000000_storeos_fraud_controls.sql`).

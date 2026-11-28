@@ -52,7 +52,9 @@ describe("shift reconciliation rules", () => {
   });
 
   it("pemasukan: cash − opening float + non-cash compared with net sales", () => {
-    expect(planIncome({ netSales: 250000, openingCash: 100000, countedCash: 280000, countedNonCash: 70000 })).toEqual({ received: 250000, incomeVariance: 0 });
+    expect(planIncome({ netSales: 250000, openingCash: 100000, countedCash: 280000, countedNonCash: 70000, expectedCash: 180000, expectedNonCash: 70000 })).toMatchObject({ received: 250000, cashVariance: 0, nonCashVariance: 0, incomeVariance: 0 });
+    // Cash short 20.000 while QRIS over 20.000: the total matches but the split exposes both.
+    expect(planIncome({ netSales: 250000, openingCash: 100000, countedCash: 260000, countedNonCash: 90000, expectedCash: 180000, expectedNonCash: 70000 })).toMatchObject({ cashVariance: -20000, nonCashVariance: 20000, incomeVariance: 0 });
     expect(planIncome({ netSales: 250000, openingCash: 100000, countedCash: 260000, countedNonCash: 70000 }).incomeVariance).toBe(-20000);
     expect(startOfJakartaDay(new Date("2026-10-13T18:30:00Z")).toISOString()).toBe("2026-10-13T17:00:00.000Z");
   });

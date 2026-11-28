@@ -20,7 +20,7 @@ describe("exchange settlement", () => {
       [],
     ]);
     await expect(settleExchangeInTransaction(state.tx, { exchangeId: 71, paymentMethod: "card" })).resolves.toEqual({ id: 91, exchangeId: 71, amount: 8000, paymentMethod: "card" });
-    expect(state.inserts).toEqual([{ exchangeId: 71, amount: 8000, paymentMethod: "card" }]);
+    expect(state.inserts).toEqual([{ exchangeId: 71, amount: 8000, paymentMethod: "card", createdByUserId: null, createdByName: null }]);
   });
 
   it("rejects settlement when an exchange does not require an additional payment", async () => {

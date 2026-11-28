@@ -104,10 +104,30 @@ export function planShiftCheck(
   };
 }
 
-/** Pemasukan: expected = net sales of the shift; received = cash in drawer − opening float + non-cash. */
-export function planIncome(input: { netSales: number; openingCash: number; countedCash: number; countedNonCash: number }) {
-  const received = round(input.countedCash - input.openingCash + input.countedNonCash, 2);
-  return { received, incomeVariance: round(received - input.netSales, 2) };
+/**
+ * Pemasukan, split by payment method. Expected cash = net revenue of tunai sales; expected non-cash =
+ * net revenue of non-tunai sales. Received cash = drawer − opening float. Variance = received − expected.
+ * `expectedCash`/`expectedNonCash` default to "all cash" so older callers keep the total behaviour.
+ */
+export function planIncome(input: { netSales: number; openingCash: number; countedCash: number; countedNonCash: number; expectedCash?: number; expectedNonCash?: number }) {
+  const expectedCash = round(input.expectedCash ?? input.netSales - (input.expectedNonCash ?? 0), 2);
+  const expectedNonCash = round(input.expectedNonCash ?? input.netSales - expectedCash, 2);
+  const receivedCash = round(input.countedCash - input.openingCash, 2);
+  const receivedNonCash = round(input.countedNonCash, 2);
+  const cashVariance = round(receivedCash - expectedCash, 2);
+  const nonCashVariance = round(receivedNonCash - expectedNonCash, 2);
+  return { received: round(receivedCash + receivedNonCash, 2), expectedCash, expectedNonCash, cashVariance, nonCashVariance, incomeVariance: round(cashVariance + nonCashVariance, 2) };
+}
+
+/** Net revenue of the shift's sales by payment method (cash = tunai, card = non-tunai). */
+export function splitRevenueByPaymentMethod(salesInShift: Array<FinancialSale & { paymentMethod?: string | null }>) {
+  const summaries = new Map(summarizeFinancialSales(salesInShift).saleSummaries.map((summary) => [summary.saleId, summary.revenue]));
+  let cash = 0; let nonCash = 0;
+  for (const sale of salesInShift) {
+    const revenue = summaries.get(sale.id) ?? 0;
+    if (sale.paymentMethod === "card") nonCash += revenue; else cash += revenue;
+  }
+  return { expectedCash: round(cash, 2), expectedNonCash: round(nonCash, 2) };
 }
 
 /** Shift window start: the previous end-of-shift check, else 00:00 WIB today. */
@@ -135,12 +155,12 @@ export async function submitShiftCheck(actor: Actor, input: z.infer<typeof shift
   const db = await requireDb();
   const previous = (await db.select({ submittedAt: shiftChecks.submittedAt }).from(shiftChecks).orderBy(desc(shiftChecks.submittedAt)).limit(1))[0];
   const shiftStartedAt = previous?.submittedAt && previous.submittedAt < now ? previous.submittedAt : startOfJakartaDay(now);
-  const [settings, allSales] = await Promise.all([getSettings(), listSales()]);
-  const shiftSales = (allSales as unknown as FinancialSale[]).filter((sale) => sale.completedAt >= shiftStartedAt && sale.completedAt < now);
+  const [settings, shiftSalesRows] = await Promise.all([getSettings(), listSales({ start: shiftStartedAt, end: now })]);
+  const shiftSales = shiftSalesRows as unknown as Array<FinancialSale & { paymentMethod?: string | null }>;
   const finance = summarizeFinancialSales(shiftSales);
   const netSales = round(finance.revenue, 2);
   const openingCash = round(settings.shiftOpeningCash ?? 0, 2);
-  const income = planIncome({ netSales, openingCash, countedCash: input.countedCash, countedNonCash: input.countedNonCash });
+  const income = planIncome({ netSales, openingCash, countedCash: input.countedCash, countedNonCash: input.countedNonCash, ...splitRevenueByPaymentMethod(shiftSales) });
   return db.transaction(async (tx) => {
     const flagged = await tx.select({ id: ingredients.id, name: ingredients.name, unit: ingredients.unit, currentStock: ingredients.currentStock, costPerUnit: ingredients.costPerUnit })
       .from(ingredients).where(and(eq(ingredients.shiftCheck, true), eq(ingredients.isActive, true))).orderBy(ingredients.name).for("update");
@@ -155,6 +175,7 @@ export async function submitShiftCheck(actor: Actor, input: z.infer<typeof shift
       varianceItemCount: plan.varianceItemCount, totalVarianceValue: plan.totalVarianceValue,
       saleCount: finance.saleCount, grossSales: round(finance.grossSales, 2), voidRefundValue: round(finance.voidValue + finance.refundValue, 2), netSales,
       openingCash, countedCash: round(input.countedCash, 2), countedNonCash: round(input.countedNonCash, 2), incomeVariance: income.incomeVariance,
+      expectedCash: income.expectedCash, expectedNonCash: income.expectedNonCash, cashVariance: income.cashVariance, nonCashVariance: income.nonCashVariance,
       submittedAt: now,
     }).returning({ id: shiftChecks.id, submittedAt: shiftChecks.submittedAt });
     await tx.insert(shiftCheckItems).values(plan.items.map((item) => ({ shiftCheckId: check.id, ...item })));
@@ -172,6 +193,7 @@ const summaryColumns = {
   note: shiftChecks.note, shiftStartedAt: shiftChecks.shiftStartedAt, varianceItemCount: shiftChecks.varianceItemCount, totalVarianceValue: shiftChecks.totalVarianceValue, submittedAt: shiftChecks.submittedAt,
   saleCount: shiftChecks.saleCount, grossSales: shiftChecks.grossSales, voidRefundValue: shiftChecks.voidRefundValue, netSales: shiftChecks.netSales,
   openingCash: shiftChecks.openingCash, countedCash: shiftChecks.countedCash, countedNonCash: shiftChecks.countedNonCash, incomeVariance: shiftChecks.incomeVariance,
+  expectedCash: shiftChecks.expectedCash, expectedNonCash: shiftChecks.expectedNonCash, cashVariance: shiftChecks.cashVariance, nonCashVariance: shiftChecks.nonCashVariance,
   reviewedByName: shiftChecks.reviewedByName, reviewNote: shiftChecks.reviewNote, reviewedAt: shiftChecks.reviewedAt,
 };
 

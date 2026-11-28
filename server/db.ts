@@ -32,6 +32,10 @@ export async function getDb() {
   }
   return _db;
 }
+/** Who performed an action; recorded on sales, reversals, refunds, exchanges and stock movements. */
+export type Actor = { id: number; name: string | null; username?: string | null };
+export const actorLabel = (actor?: Actor | null) => (actor ? (actor.name || actor.username || `Pengguna #${actor.id}`).slice(0, 120) : null);
+
 export async function requireDb() {
   const db = await getDb();
   if (!db) throw new Error("Database tidak tersedia. Silakan coba lagi.");
@@ -155,19 +159,19 @@ export async function getIngredientMovementDrillDown(input: z.infer<typeof inven
   const movements = await db.select({ id: stockMovements.id, ingredientId: stockMovements.ingredientId, ingredientName: ingredients.name, unit: ingredients.unit, saleId: stockMovements.saleId, saleItemId: stockMovements.saleItemId, partialRefundId: stockMovements.partialRefundId, exchangeId: stockMovements.exchangeId, saleReceiptNumber: sales.receiptNumber, saleItemProductName: products.name, type: stockMovements.type, quantityDelta: stockMovements.quantityDelta, balanceAfter: stockMovements.balanceAfter, note: stockMovements.note, occurredAt: stockMovements.occurredAt }).from(stockMovements).innerJoin(ingredients, eq(stockMovements.ingredientId, ingredients.id)).leftJoin(sales, eq(stockMovements.saleId, sales.id)).leftJoin(saleItems, eq(stockMovements.saleItemId, saleItems.id)).leftJoin(products, eq(saleItems.productId, products.id)).where(and(eq(stockMovements.ingredientId, input.ingredientId), gte(stockMovements.occurredAt, start), lt(stockMovements.occurredAt, end))).orderBy(desc(stockMovements.occurredAt), desc(stockMovements.id));
   return { ingredient, movements, dateStart: start, dateEnd: end, startDate, endDate };
 }
-export async function recordStockMovement(input: z.infer<typeof stockMovementInput>) {
+export async function recordStockMovement(input: z.infer<typeof stockMovementInput>, actor?: Actor) {
   const db = await requireDb();
   return db.transaction(async (tx) => {
     const ingredient = (await tx.select().from(ingredients).where(eq(ingredients.id, input.ingredientId)).limit(1))[0];
     if (!ingredient) throw new Error("Bahan tidak ditemukan.");
     const movement = resolveStockMovement(ingredient.currentStock, input);
     await tx.update(ingredients).set({ currentStock: movement.balanceAfter }).where(eq(ingredients.id, ingredient.id));
-    const result = await tx.insert(stockMovements).values({ ingredientId: ingredient.id, type: input.type, quantityDelta: movement.quantityDelta, balanceAfter: movement.balanceAfter, note: input.note || null }).returning({ insertId: stockMovements.id });
+    const result = await tx.insert(stockMovements).values({ ingredientId: ingredient.id, type: input.type, quantityDelta: movement.quantityDelta, balanceAfter: movement.balanceAfter, note: input.note || null, actorName: actorLabel(actor) }).returning({ insertId: stockMovements.id });
     return { id: Number(result[0].insertId), ...movement };
   });
 }
 
-export async function recordStockOpnameBatch(input: z.infer<typeof stockOpnameBatchInput>) {
+export async function recordStockOpnameBatch(input: z.infer<typeof stockOpnameBatchInput>, actor?: Actor) {
   const db = await requireDb();
   return db.transaction(async (tx) => {
     const ingredientIds = input.counts.map((count) => count.ingredientId);
@@ -176,10 +180,28 @@ export async function recordStockOpnameBatch(input: z.infer<typeof stockOpnameBa
     const reference = `OPN-${Date.now()}-${nanoid(5).toUpperCase()}`;
     const note = ["Stock opname fisik", reference, input.note?.trim()].filter(Boolean).join(" · ");
     for (const item of planned) await tx.update(ingredients).set({ currentStock: item.balanceAfter }).where(eq(ingredients.id, item.ingredientId));
-    await tx.insert(stockMovements).values(planned.map((item) => ({ ingredientId: item.ingredientId, type: "opname" as const, quantityDelta: item.quantityDelta, balanceAfter: item.balanceAfter, note })));
+    await tx.insert(stockMovements).values(planned.map((item) => ({ ingredientId: item.ingredientId, type: "opname" as const, quantityDelta: item.quantityDelta, balanceAfter: item.balanceAfter, note, actorName: actorLabel(actor) })));
     return { reference, totalItems: planned.length, differenceItems: planned.filter((item) => item.quantityDelta !== 0).length, totalAbsoluteDifference: Number(planned.reduce((total, item) => total + Math.abs(item.quantityDelta), 0).toFixed(3)), items: planned };
   });
 }
+/**
+ * POS catalog for any signed-in user: active products with a complete recipe and whether at least
+ * one portion can be made now. Ingredient balances are deliberately not returned (blind shift count).
+ */
+export async function listSellableProducts() {
+  const [productRows, recipeRows, ingredientRows] = await Promise.all([listProducts(), listRecipes(), listIngredients()]);
+  const recipeByProduct = new Map(recipeRows.filter((recipe) => recipe.items.length).map((recipe) => [recipe.productId, recipe]));
+  const ingredientById = new Map(ingredientRows.map((ingredient) => [ingredient.id, ingredient]));
+  return productRows.filter((product) => product.isActive && recipeByProduct.has(product.id)).map((product) => {
+    const recipe = recipeByProduct.get(product.id)!;
+    const available = recipe.items.every((item) => {
+      const ingredient = ingredientById.get(item.ingredientId);
+      return Boolean(ingredient?.isActive) && ingredient!.currentStock >= item.quantity;
+    });
+    return { id: product.id, name: product.name, categoryName: product.categoryName, sellingPrice: product.sellingPrice, unit: product.unit, available };
+  });
+}
+
 export async function listRecipes() {
   const db = await requireDb();
   const recipeRows = await db.select({ id: recipes.id, productId: recipes.productId, productName: products.name, name: recipes.name, updatedAt: recipes.updatedAt }).from(recipes).innerJoin(products, eq(recipes.productId, products.id)).orderBy(desc(recipes.updatedAt));
@@ -197,7 +219,7 @@ export async function saveRecipe(input: z.infer<typeof recipeInput>) {
   });
 }
 
-export async function completeSaleInTransaction(tx: any, input: z.infer<typeof saleCompletionInput>, receiptNumber = `TRX-${Date.now()}-${nanoid(5).toUpperCase()}`) {
+export async function completeSaleInTransaction(tx: any, input: z.infer<typeof saleCompletionInput>, receiptNumber = `TRX-${Date.now()}-${nanoid(5).toUpperCase()}`, actor?: Actor) {
   const quantityByProduct = new Map<number, number>();
   input.items.forEach((item) => quantityByProduct.set(item.productId, (quantityByProduct.get(item.productId) ?? 0) + item.quantity));
   const lines = Array.from(quantityByProduct, ([productId, quantity]) => ({ productId, quantity }));
@@ -216,7 +238,7 @@ export async function completeSaleInTransaction(tx: any, input: z.infer<typeof s
   const productById = new Map(productRows.map((product) => [product.id, product]));
   const ingredientById = new Map(ingredientRows.map((ingredient) => [ingredient.id, ingredient]));
   const total = Number(lines.reduce((sum, line) => sum + ((productById.get(line.productId)?.sellingPrice ?? 0) * line.quantity), 0).toFixed(2));
-  const saleResult = await tx.insert(sales).values({ receiptNumber, total }).returning({ insertId: sales.id });
+  const saleResult = await tx.insert(sales).values({ receiptNumber, total, paymentMethod: input.paymentMethod ?? "cash", cashierUserId: actor?.id ?? null, cashierName: actorLabel(actor) }).returning({ insertId: sales.id });
   const saleId = Number(saleResult[0].insertId);
   const saleLineRecords: Array<{ saleItemId: number; productId: number; quantity: number }> = [];
   for (const line of lines) {
@@ -228,12 +250,12 @@ export async function completeSaleInTransaction(tx: any, input: z.infer<typeof s
     await tx.insert(saleItemIngredients).values(recipe.items.map((item) => ({ saleItemId, ingredientId: item.ingredientId, unitQuantity: item.quantity, unitCost: ingredientById.get(item.ingredientId)!.costPerUnit })));
   }
   for (const deduction of deductions) await tx.update(ingredients).set({ currentStock: deduction.balanceAfter }).where(eq(ingredients.id, deduction.ingredientId));
-  if (deductions.length) await tx.insert(stockMovements).values(deductions.map((deduction) => ({ ingredientId: deduction.ingredientId, saleId, type: "sale" as const, quantityDelta: deduction.quantityDelta, balanceAfter: deduction.balanceAfter, note: `Penjualan ${receiptNumber}` })));
-  return { id: saleId, receiptNumber, total, lines: saleLineRecords };
+  if (deductions.length) await tx.insert(stockMovements).values(deductions.map((deduction) => ({ ingredientId: deduction.ingredientId, saleId, type: "sale" as const, quantityDelta: deduction.quantityDelta, balanceAfter: deduction.balanceAfter, note: `Penjualan ${receiptNumber}`, actorName: actorLabel(actor) })));
+  return { id: saleId, receiptNumber, total, paymentMethod: input.paymentMethod ?? "cash", lines: saleLineRecords };
 }
-export async function completeSale(input: z.infer<typeof saleCompletionInput>) { return (await requireDb()).transaction((tx) => completeSaleInTransaction(tx, input)); }
+export async function completeSale(input: z.infer<typeof saleCompletionInput>, actor?: Actor) { return (await requireDb()).transaction((tx) => completeSaleInTransaction(tx, input, undefined, actor)); }
 
-export async function reverseSaleInTransaction(tx: any, input: z.infer<typeof saleReversalInput>) {
+export async function reverseSaleInTransaction(tx: any, input: z.infer<typeof saleReversalInput>, actor?: Actor) {
   const sale = (await tx.select().from(sales).where(eq(sales.id, input.saleId)).limit(1))[0] as { id: number; receiptNumber: string; status: "completed" | "partially_refunded" | "voided" | "refunded" } | undefined;
   if (!sale) throw new Error("Penjualan tidak ditemukan.");
   if (sale.status === "voided" || sale.status === "refunded") throw new Error("Transaksi sudah dibatalkan atau direfund.");
@@ -258,14 +280,14 @@ export async function reverseSaleInTransaction(tx: any, input: z.infer<typeof sa
   for (const restoration of restorations) await tx.update(ingredients).set({ currentStock: restoration.balanceAfter }).where(eq(ingredients.id, restoration.ingredientId));
   const status = input.type === "void" ? "voided" as const : "refunded" as const;
   const actionLabel = input.type === "void" ? "Void" : "Refund";
-  if (restorations.length) await tx.insert(stockMovements).values(restorations.map((restoration) => ({ ingredientId: restoration.ingredientId, saleId: sale.id, type: input.type, quantityDelta: restoration.quantityDelta, balanceAfter: restoration.balanceAfter, note: `${actionLabel} ${sale.receiptNumber}${input.reason ? ` — ${input.reason}` : ""}` })));
-  await tx.update(sales).set({ status, reversedAt: new Date(), reversalReason: input.reason || null }).where(eq(sales.id, sale.id));
+  if (restorations.length) await tx.insert(stockMovements).values(restorations.map((restoration) => ({ ingredientId: restoration.ingredientId, saleId: sale.id, type: input.type, quantityDelta: restoration.quantityDelta, balanceAfter: restoration.balanceAfter, note: `${actionLabel} ${sale.receiptNumber}${input.reason ? ` — ${input.reason}` : ""}`, actorName: actorLabel(actor) })));
+  await tx.update(sales).set({ status, reversedAt: new Date(), reversalReason: input.reason || null, reversedByUserId: actor?.id ?? null, reversedByName: actorLabel(actor) }).where(eq(sales.id, sale.id));
   return { id: sale.id, receiptNumber: sale.receiptNumber, status, restorations };
 }
-export async function reverseSaleWithClient(client: { transaction: (callback: (tx: any) => Promise<any>) => Promise<any> }, input: z.infer<typeof saleReversalInput>) { return client.transaction((tx) => reverseSaleInTransaction(tx, input)); }
-export async function reverseSale(input: z.infer<typeof saleReversalInput>) { return reverseSaleWithClient(await requireDb() as any, input); }
+export async function reverseSaleWithClient(client: { transaction: (callback: (tx: any) => Promise<any>) => Promise<any> }, input: z.infer<typeof saleReversalInput>, actor?: Actor) { return client.transaction((tx) => reverseSaleInTransaction(tx, input, actor)); }
+export async function reverseSale(input: z.infer<typeof saleReversalInput>, actor?: Actor) { return reverseSaleWithClient(await requireDb() as any, input, actor); }
 
-export async function partialRefundInTransaction(tx: any, input: z.infer<typeof partialRefundInput>) {
+export async function partialRefundInTransaction(tx: any, input: z.infer<typeof partialRefundInput>, actor?: Actor) {
   const sale = (await tx.select().from(sales).where(eq(sales.id, input.saleId)).limit(1))[0] as { id: number; receiptNumber: string; status: "completed" | "partially_refunded" | "voided" | "refunded" } | undefined;
   if (!sale) throw new Error("Penjualan tidak ditemukan.");
   if (sale.status === "voided" || sale.status === "refunded") throw new Error("Transaksi sudah dibatalkan atau direfund.");
@@ -287,7 +309,7 @@ export async function partialRefundInTransaction(tx: any, input: z.infer<typeof 
   const remainingQuantity = saleItem.quantity - refundedQuantity - exchangedQuantity;
   if (input.quantity > remainingQuantity) throw new Error(`Jumlah refund melebihi sisa item (${remainingQuantity}).`);
   const ingredientById = new Map(ingredientRows.map((ingredient) => [ingredient.id, ingredient]));
-  const refundResult = await tx.insert(partialRefunds).values({ saleId: sale.id, saleItemId: saleItem.id, quantity: input.quantity, reason: input.reason || null }).returning({ insertId: partialRefunds.id });
+  const refundResult = await tx.insert(partialRefunds).values({ saleId: sale.id, saleItemId: saleItem.id, quantity: input.quantity, reason: input.reason || null, createdByUserId: actor?.id ?? null, createdByName: actorLabel(actor) }).returning({ insertId: partialRefunds.id });
   const partialRefundId = Number(refundResult[0].insertId);
   const restorations = ingredientIds.map((ingredientId) => {
     const quantityDelta = restoreByIngredient.get(ingredientId)!;
@@ -295,14 +317,14 @@ export async function partialRefundInTransaction(tx: any, input: z.infer<typeof 
     return { ingredientId, quantityDelta, balanceAfter: Number((ingredient.currentStock + quantityDelta).toFixed(3)) };
   });
   for (const restoration of restorations) await tx.update(ingredients).set({ currentStock: restoration.balanceAfter }).where(eq(ingredients.id, restoration.ingredientId));
-  await tx.insert(stockMovements).values(restorations.map((restoration) => ({ ingredientId: restoration.ingredientId, saleId: sale.id, saleItemId: saleItem.id, partialRefundId, type: "partial_refund" as const, quantityDelta: restoration.quantityDelta, balanceAfter: restoration.balanceAfter, note: `Refund sebagian ${sale.receiptNumber} · item #${saleItem.id} ×${input.quantity}${input.reason ? ` — ${input.reason}` : ""}` })));
+  await tx.insert(stockMovements).values(restorations.map((restoration) => ({ ingredientId: restoration.ingredientId, saleId: sale.id, saleItemId: saleItem.id, partialRefundId, type: "partial_refund" as const, quantityDelta: restoration.quantityDelta, balanceAfter: restoration.balanceAfter, note: `Refund sebagian ${sale.receiptNumber} · item #${saleItem.id} ×${input.quantity}${input.reason ? ` — ${input.reason}` : ""}`, actorName: actorLabel(actor) })));
   if (sale.status === "completed") await tx.update(sales).set({ status: "partially_refunded" }).where(eq(sales.id, sale.id));
   return { id: partialRefundId, saleId: sale.id, saleItemId: saleItem.id, quantity: input.quantity, remainingQuantity: remainingQuantity - input.quantity, restorations };
 }
-export async function partialRefundWithClient(client: { transaction: (callback: (tx: any) => Promise<any>) => Promise<any> }, input: z.infer<typeof partialRefundInput>) { return client.transaction((tx) => partialRefundInTransaction(tx, input)); }
-export async function partialRefundSaleItem(input: z.infer<typeof partialRefundInput>) { return partialRefundWithClient(await requireDb() as any, input); }
+export async function partialRefundWithClient(client: { transaction: (callback: (tx: any) => Promise<any>) => Promise<any> }, input: z.infer<typeof partialRefundInput>, actor?: Actor) { return client.transaction((tx) => partialRefundInTransaction(tx, input, actor)); }
+export async function partialRefundSaleItem(input: z.infer<typeof partialRefundInput>, actor?: Actor) { return partialRefundWithClient(await requireDb() as any, input, actor); }
 
-export async function exchangeInTransaction(tx: any, input: z.infer<typeof exchangeInput>) {
+export async function exchangeInTransaction(tx: any, input: z.infer<typeof exchangeInput>, actor?: Actor) {
   const sale = (await tx.select().from(sales).where(eq(sales.id, input.saleId)).limit(1))[0] as { id: number; receiptNumber: string; status: "completed" | "partially_refunded" | "voided" | "refunded" } | undefined;
   if (!sale) throw new Error("Penjualan tidak ditemukan.");
   if (sale.status === "voided" || sale.status === "refunded") throw new Error("Transaksi sudah dibatalkan atau direfund.");
@@ -350,7 +372,7 @@ export async function exchangeInTransaction(tx: any, input: z.infer<typeof excha
   const returnedTotal = Number((saleItem.unitPrice * input.returnedQuantity).toFixed(2));
   const replacementTotal = Number(replacementLines.reduce((sum, line) => sum + productById.get(line.productId)!.sellingPrice * line.quantity, 0).toFixed(2));
   const paymentAdjustment = Number((replacementTotal - returnedTotal).toFixed(2));
-  const exchangeResult = await tx.insert(exchanges).values({ saleId: sale.id, saleItemId: saleItem.id, returnedQuantity: input.returnedQuantity, returnedTotal, replacementTotal, paymentAdjustment, reason: input.reason || null }).returning({ insertId: exchanges.id });
+  const exchangeResult = await tx.insert(exchanges).values({ saleId: sale.id, saleItemId: saleItem.id, returnedQuantity: input.returnedQuantity, returnedTotal, replacementTotal, paymentAdjustment, reason: input.reason || null, createdByUserId: actor?.id ?? null, createdByName: actorLabel(actor) }).returning({ insertId: exchanges.id });
   const exchangeId = Number(exchangeResult[0].insertId);
   const issuedItems: Array<{ exchangeItemId: number; productId: number; quantity: number }> = [];
   for (const line of replacementLines) {
@@ -378,15 +400,15 @@ export async function exchangeInTransaction(tx: any, input: z.infer<typeof excha
     const balanceAfter = Number((ingredient.currentStock + (restorationByIngredient.get(ingredientId) ?? 0) - (deductionByIngredient.get(ingredientId) ?? 0)).toFixed(3));
     await tx.update(ingredients).set({ currentStock: balanceAfter }).where(eq(ingredients.id, ingredientId));
   }
-  if (restorationMovements.length) await tx.insert(stockMovements).values(restorationMovements.map((movement) => ({ ...movement, saleId: sale.id, saleItemId: saleItem.id, exchangeId, type: "exchange_return" as const, note: `Penukaran ${sale.receiptNumber} · pengembalian item #${saleItem.id} ×${input.returnedQuantity}${input.reason ? ` — ${input.reason}` : ""}` })));
-  if (deductionMovements.length) await tx.insert(stockMovements).values(deductionMovements.map((movement) => ({ ...movement, saleId: sale.id, saleItemId: saleItem.id, exchangeId, type: "exchange_sale" as const, note: `Penukaran ${sale.receiptNumber} · produk pengganti${input.reason ? ` — ${input.reason}` : ""}` })));
+  if (restorationMovements.length) await tx.insert(stockMovements).values(restorationMovements.map((movement) => ({ ...movement, saleId: sale.id, saleItemId: saleItem.id, exchangeId, type: "exchange_return" as const, note: `Penukaran ${sale.receiptNumber} · pengembalian item #${saleItem.id} ×${input.returnedQuantity}${input.reason ? ` — ${input.reason}` : ""}`, actorName: actorLabel(actor) })));
+  if (deductionMovements.length) await tx.insert(stockMovements).values(deductionMovements.map((movement) => ({ ...movement, saleId: sale.id, saleItemId: saleItem.id, exchangeId, type: "exchange_sale" as const, note: `Penukaran ${sale.receiptNumber} · produk pengganti${input.reason ? ` — ${input.reason}` : ""}`, actorName: actorLabel(actor) })));
   if (sale.status === "completed") await tx.update(sales).set({ status: "partially_refunded" }).where(eq(sales.id, sale.id));
   return { id: exchangeId, saleId: sale.id, saleItemId: saleItem.id, returnedQuantity: input.returnedQuantity, returnedTotal, replacementTotal, priceDifference: paymentAdjustment, remainingQuantity: remainingQuantity - input.returnedQuantity, items: issuedItems, restorations: restorationMovements, deductions: deductionMovements };
 }
-export async function exchangeWithClient(client: { transaction: (callback: (tx: any) => Promise<any>) => Promise<any> }, input: z.infer<typeof exchangeInput>) { return client.transaction((tx) => exchangeInTransaction(tx, input)); }
-export async function exchangeSaleItem(input: z.infer<typeof exchangeInput>) { return exchangeWithClient(await requireDb() as any, input); }
+export async function exchangeWithClient(client: { transaction: (callback: (tx: any) => Promise<any>) => Promise<any> }, input: z.infer<typeof exchangeInput>, actor?: Actor) { return client.transaction((tx) => exchangeInTransaction(tx, input, actor)); }
+export async function exchangeSaleItem(input: z.infer<typeof exchangeInput>, actor?: Actor) { return exchangeWithClient(await requireDb() as any, input, actor); }
 
-export async function settleExchangeInTransaction(tx: any, input: z.infer<typeof exchangeSettlementInput>) {
+export async function settleExchangeInTransaction(tx: any, input: z.infer<typeof exchangeSettlementInput>, actor?: Actor) {
   const exchange = (await tx.select().from(exchanges).where(eq(exchanges.id, input.exchangeId)).limit(1))[0] as { id: number; saleId: number; paymentAdjustment: number } | undefined;
   if (!exchange) throw new Error("Penukaran tidak ditemukan.");
   if (exchange.paymentAdjustment <= 0) throw new Error("Penukaran ini tidak memerlukan tambahan pembayaran.");
@@ -395,11 +417,11 @@ export async function settleExchangeInTransaction(tx: any, input: z.infer<typeof
   if (sale.status === "voided" || sale.status === "refunded") throw new Error("Transaksi sudah dibatalkan atau direfund.");
   const existing = await tx.select().from(exchangeSettlements).where(eq(exchangeSettlements.exchangeId, exchange.id)) as Array<{ id: number }>;
   if (existing.length) throw new Error("Pembayaran tambahan penukaran sudah dicatat.");
-  const result = await tx.insert(exchangeSettlements).values({ exchangeId: exchange.id, amount: exchange.paymentAdjustment, paymentMethod: input.paymentMethod }).returning({ insertId: exchangeSettlements.id });
+  const result = await tx.insert(exchangeSettlements).values({ exchangeId: exchange.id, amount: exchange.paymentAdjustment, paymentMethod: input.paymentMethod, createdByUserId: actor?.id ?? null, createdByName: actorLabel(actor) }).returning({ insertId: exchangeSettlements.id });
   return { id: Number(result[0].insertId), exchangeId: exchange.id, amount: exchange.paymentAdjustment, paymentMethod: input.paymentMethod };
 }
-export async function settleExchangeWithClient(client: { transaction: (callback: (tx: any) => Promise<any>) => Promise<any> }, input: z.infer<typeof exchangeSettlementInput>) { return client.transaction((tx) => settleExchangeInTransaction(tx, input)); }
-export async function settleExchange(input: z.infer<typeof exchangeSettlementInput>) { return settleExchangeWithClient(await requireDb() as any, input); }
+export async function settleExchangeWithClient(client: { transaction: (callback: (tx: any) => Promise<any>) => Promise<any> }, input: z.infer<typeof exchangeSettlementInput>, actor?: Actor) { return client.transaction((tx) => settleExchangeInTransaction(tx, input, actor)); }
+export async function settleExchange(input: z.infer<typeof exchangeSettlementInput>, actor?: Actor) { return settleExchangeWithClient(await requireDb() as any, input, actor); }
 
 export function summarizeDailySettlements(rows: Array<{ amount: number; paymentMethod: "cash" | "card" }>) {
   const cashTotal = rows.filter((row) => row.paymentMethod === "cash").reduce((sum, row) => sum + row.amount, 0);
@@ -439,7 +461,7 @@ export async function getDailySettlementSummary(input?: z.infer<typeof settlemen
 
 export async function getFinancialDashboard(input?: z.infer<typeof settlementDateRangeInput>) {
   const { start, end, startDate, endDate } = resolveSettlementDateRange(input);
-  const reportSales = (await listSales()).filter((sale) => sale.completedAt >= start && sale.completedAt < end) as FinancialSale[];
+  const reportSales = (await listSales({ start, end })) as FinancialSale[];
   return { ...summarizeFinancialSales(reportSales), dateStart: start, dateEnd: end, startDate, endDate };
 }
 
@@ -448,7 +470,7 @@ export async function getProductFinancialDetail(input: z.infer<typeof productFin
   const product = (await db.select({ id: products.id, name: products.name, unit: products.unit, sellingPrice: products.sellingPrice, isActive: products.isActive }).from(products).where(eq(products.id, input.productId)).limit(1))[0];
   if (!product) throw new Error("Produk tidak ditemukan.");
   const { start, end, startDate, endDate } = resolveSettlementDateRange(input);
-  const reportSales = (await listSales()).filter((sale) => sale.completedAt >= start && sale.completedAt < end) as Array<FinancialSale & { receiptNumber?: string }>;
+  const reportSales = (await listSales({ start, end })) as Array<FinancialSale & { receiptNumber?: string }>;
   const detail = summarizeProductFinancialDetail(product.id, reportSales);
   const ingredientIds = Array.from(new Set(detail.history.flatMap((entry) => entry.ingredientSnapshots.map((snapshot) => snapshot.ingredientId).filter((id): id is number => Boolean(id)))));
   const ingredientRows = ingredientIds.length ? await db.select({ id: ingredients.id, name: ingredients.name, unit: ingredients.unit }).from(ingredients).where(inArray(ingredients.id, ingredientIds)) : [];
@@ -465,14 +487,24 @@ export async function getProductFinancialDetail(input: z.infer<typeof productFin
   };
 }
 
-export async function listSales() {
+/**
+ * Sales with their lines, refunds, exchanges and financial summary. Filters run in the database:
+ * a completedAt range (reports, shift checks) and/or one cashier (a kasir sees only their own sales).
+ */
+export async function listSales(filter: { start?: Date; end?: Date; cashierUserId?: number; limit?: number } = {}) {
   const db = await requireDb();
-  const saleRows = await db.select({ id: sales.id, receiptNumber: sales.receiptNumber, status: sales.status, total: sales.total, completedAt: sales.completedAt, reversedAt: sales.reversedAt, reversalReason: sales.reversalReason, itemCount: count(saleItems.id) }).from(sales).leftJoin(saleItems, eq(saleItems.saleId, sales.id)).groupBy(sales.id, sales.receiptNumber, sales.status, sales.total, sales.completedAt, sales.reversedAt, sales.reversalReason).orderBy(desc(sales.completedAt), desc(sales.id));
+  const conditions = [
+    filter.start ? gte(sales.completedAt, filter.start) : undefined,
+    filter.end ? lt(sales.completedAt, filter.end) : undefined,
+    filter.cashierUserId !== undefined ? eq(sales.cashierUserId, filter.cashierUserId) : undefined,
+  ].filter(Boolean);
+  const baseQuery = db.select({ id: sales.id, receiptNumber: sales.receiptNumber, status: sales.status, total: sales.total, completedAt: sales.completedAt, reversedAt: sales.reversedAt, reversalReason: sales.reversalReason, paymentMethod: sales.paymentMethod, cashierName: sales.cashierName, reversedByName: sales.reversedByName, itemCount: count(saleItems.id) }).from(sales).leftJoin(saleItems, eq(saleItems.saleId, sales.id)).where(conditions.length ? and(...conditions) : undefined).groupBy(sales.id, sales.receiptNumber, sales.status, sales.total, sales.completedAt, sales.reversedAt, sales.reversalReason, sales.paymentMethod, sales.cashierName, sales.reversedByName).orderBy(desc(sales.completedAt), desc(sales.id));
+  const saleRows = filter.limit ? await baseQuery.limit(filter.limit) : await baseQuery;
   const saleIds = saleRows.map((sale) => sale.id);
   if (!saleIds.length) return [];
   const itemRows = await db.select({ id: saleItems.id, saleId: saleItems.saleId, productId: saleItems.productId, productName: products.name, quantity: saleItems.quantity, unitPrice: saleItems.unitPrice, lineTotal: saleItems.lineTotal }).from(saleItems).innerJoin(products, eq(saleItems.productId, products.id)).where(inArray(saleItems.saleId, saleIds)).orderBy(saleItems.id);
-  const refundRows = await db.select({ id: partialRefunds.id, saleId: partialRefunds.saleId, saleItemId: partialRefunds.saleItemId, quantity: partialRefunds.quantity, reason: partialRefunds.reason, createdAt: partialRefunds.createdAt }).from(partialRefunds).where(inArray(partialRefunds.saleId, saleIds)).orderBy(partialRefunds.createdAt, partialRefunds.id);
-  const exchangeRows = await db.select({ id: exchanges.id, saleId: exchanges.saleId, saleItemId: exchanges.saleItemId, returnedQuantity: exchanges.returnedQuantity, returnedTotal: exchanges.returnedTotal, replacementTotal: exchanges.replacementTotal, paymentAdjustment: exchanges.paymentAdjustment, reason: exchanges.reason, createdAt: exchanges.createdAt }).from(exchanges).where(inArray(exchanges.saleId, saleIds)).orderBy(exchanges.createdAt, exchanges.id);
+  const refundRows = await db.select({ id: partialRefunds.id, saleId: partialRefunds.saleId, saleItemId: partialRefunds.saleItemId, quantity: partialRefunds.quantity, reason: partialRefunds.reason, createdByName: partialRefunds.createdByName, createdAt: partialRefunds.createdAt }).from(partialRefunds).where(inArray(partialRefunds.saleId, saleIds)).orderBy(partialRefunds.createdAt, partialRefunds.id);
+  const exchangeRows = await db.select({ id: exchanges.id, saleId: exchanges.saleId, saleItemId: exchanges.saleItemId, returnedQuantity: exchanges.returnedQuantity, returnedTotal: exchanges.returnedTotal, replacementTotal: exchanges.replacementTotal, paymentAdjustment: exchanges.paymentAdjustment, reason: exchanges.reason, createdByName: exchanges.createdByName, createdAt: exchanges.createdAt }).from(exchanges).where(inArray(exchanges.saleId, saleIds)).orderBy(exchanges.createdAt, exchanges.id);
   const exchangeIds = exchangeRows.map((exchange) => exchange.id);
   const itemIngredientRows = itemRows.length ? await db.select({ saleItemId: saleItemIngredients.saleItemId, ingredientId: saleItemIngredients.ingredientId, unitQuantity: saleItemIngredients.unitQuantity, unitCost: saleItemIngredients.unitCost }).from(saleItemIngredients).where(inArray(saleItemIngredients.saleItemId, itemRows.map((item) => item.id))) : [];
   const exchangeItemRows = exchangeIds.length ? await db.select({ id: exchangeItems.id, exchangeId: exchangeItems.exchangeId, productId: exchangeItems.productId, productName: products.name, quantity: exchangeItems.quantity, unitPrice: exchangeItems.unitPrice, lineTotal: exchangeItems.lineTotal }).from(exchangeItems).innerJoin(products, eq(exchangeItems.productId, products.id)).where(inArray(exchangeItems.exchangeId, exchangeIds)).orderBy(exchangeItems.id) : [];
