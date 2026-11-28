@@ -303,6 +303,9 @@ export const businessSettings = pgTable("businessSettings", {
   /** Store logo (PNG/JPEG/WebP bytes in storedObjects); null = default icon. */
   logoStorageKey: varchar("logoStorageKey", { length: 512 }),
   logoUpdatedAt: timestamp("logoUpdatedAt"),
+  /** Phase 2.25: store hours (HH:MM, Asia/Jakarta). Sales outside them are flagged by Anti-Fraud. */
+  openTime: varchar("openTime", { length: 5 }).default("07:00").notNull(),
+  closeTime: varchar("closeTime", { length: 5 }).default("22:00").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().$onUpdate(() => new Date()).notNull(),
 });
@@ -507,4 +510,21 @@ export const loginThrottle = pgTable("loginThrottle", {
   failures: int("failures").default(0).notNull(),
   windowStartedAt: timestamp("windowStartedAt").defaultNow().notNull(),
   lockedUntil: timestamp("lockedUntil"),
+});
+
+/**
+ * Phase 2.25 Anti-Fraud: the owner's / admin sistem's decision on a detected finding. Findings are
+ * computed from live data; `findingKey` = rule + subject + a hash of the evidence ids, so a decision
+ * stays attached while the evidence is unchanged and a new incident shows up as a new open finding.
+ */
+export const fraudCaseReviews = pgTable("fraudCaseReviews", {
+  id: id(),
+  findingKey: varchar("findingKey", { length: 160 }).notNull().unique(),
+  rule: varchar("rule", { length: 40 }).notNull(),
+  subjectUserId: int("subjectUserId"),
+  status: varchar("status", { length: 16 }).notNull(),
+  note: text("note"),
+  reviewedByUserId: int("reviewedByUserId").notNull().references(() => users.id, { onDelete: "restrict" }),
+  reviewedByName: varchar("reviewedByName", { length: 120 }).notNull(),
+  reviewedAt: timestamp("reviewedAt").defaultNow().notNull(),
 });

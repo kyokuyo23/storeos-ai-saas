@@ -1,0 +1,30 @@
+.fraud-period { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.fraud-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.fraud-kpis > div { display: grid; gap: 4px; padding: 14px; border: 1px solid #e3ede7; border-radius: 12px; background: #fff; }
+.fraud-kpis span { color: #84918a; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.fraud-kpis strong { color: #154f3c; font-size: 20px; }
+.fraud-kpis small { color: #8a9690; font-size: 11px; }
+.fraud-kpis .bad strong { color: #b3261e; }
+.fraud-chip { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 99px; font-size: 10px; font-weight: 800; background: #f0f2f1; color: #5e6a65; white-space: nowrap; }
+.fraud-chip.ok { background: #e7f7ee; color: #16734f; }
+.fraud-chip.warn { background: #fff3d6; color: #8a5a00; }
+.fraud-chip.bad { background: #fde8e6; color: #b3261e; }
+.fraud-findings { display: grid; gap: 12px; }
+.fraud-finding { display: grid; gap: 8px; padding: 14px; border: 1px solid #e3ebe6; border-left: 4px solid #c9d3cd; border-radius: 12px; background: #fff; }
+.fraud-finding.warn { border-left-color: #e0a526; }
+.fraud-finding.bad { border-left-color: #c62d22; }
+.fraud-finding header { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.fraud-finding header > div { display: grid; gap: 3px; flex: 1; min-width: 200px; }
+.fraud-finding header strong { color: #1f352c; font-size: 14px; }
+.fraud-finding header span { font-size: 12px; color: #4d5c55; }
+.fraud-rule { color: #7d8884; font-size: 11px; }
+.fraud-evidence { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.fraud-evidence li { display: grid; grid-template-columns: minmax(120px, auto) 1fr auto; gap: 10px; padding: 8px 10px; border-radius: 8px; background: #f7faf8; font-size: 12px; align-items: center; }
+.fraud-evidence a { font-weight: 700; color: #134e3a; }
+.fraud-evidence small { color: #8a9690; }
+.fraud-decision { margin: 0; font-size: 12px; color: #4d5c55; }
+.fraud-review { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.fraud-review .form-input { flex: 1; min-width: 220px; }
+.fraud-foot { color: #8a9690; font-size: 11px; margin: 4px 0 0; }
+@media (max-width: 860px) { .fraud-kpis { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 520px) { .fraud-evidence li { grid-template-columns: 1fr; gap: 2px; } }

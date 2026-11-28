@@ -48,6 +48,13 @@ describe("kasir access (anti-fraud)", () => {
     expect(h.listIngredients).not.toHaveBeenCalled();
   });
 
+  it("anti-fraud is owner/admin only and nobody but the owner reviews a finding about themselves", async () => {
+    await expect(caller(kasir).antiFraud.report({ days: 30 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller(kasir).antiFraud.review({ findingKey: "cash_short:2:abcdef0123456789", rule: "cash_short", subjectUserId: 2, status: "action" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller(sysadmin).antiFraud.review({ findingKey: "cash_short:4:abcdef0123456789", rule: "cash_short", subjectUserId: 4, status: "action" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller(owner).antiFraud.review({ findingKey: "cash_short:2:abcdef0123456789", rule: "cash_short", subjectUserId: 2, status: "safe" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
   it("voids and refunds are recorded with the approving manager", async () => {
     await caller(sysadmin).sale.reverse({ saleId: 9, type: "refund", reason: "Salah pesanan" });
     expect(h.reverseSale).toHaveBeenCalledWith({ saleId: 9, type: "refund", reason: "Salah pesanan" }, sysadmin);

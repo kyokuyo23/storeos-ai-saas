@@ -50,6 +50,13 @@
       "when": 1795861463935,
       "tag": "0006_fraud_controls",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795885320617,
+      "tag": "0007_anti_fraud",
+      "breakpoints": true
     }
   ]
 }

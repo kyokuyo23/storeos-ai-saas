@@ -9,6 +9,7 @@ import { mapFoundationError } from "./foundationErrors";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { ENV } from "./_core/env";
 import { getBranding, logoInput, removeStoreLogo, setStoreLogo } from "./branding";
+import { fraudReportInput, fraudReviewInput, getFraudReport, reviewFraudFinding } from "./antiFraud";
 import { getShiftCheck, listShiftCheckIngredients, listShiftChecks, reviewShiftCheck, setIngredientShiftCheck, shiftCheckListInput, shiftCheckReviewInput, shiftCheckSubmitInput, submitShiftCheck } from "./shiftChecks";
 import { canManageStore, hashPassword, isStoreOwner, memberAccessInput, memberActiveInput, memberCreateInput, memberPasswordInput, publicUser } from "./userAccounts";
 import { systemRouter } from "./_core/systemRouter";
@@ -58,6 +59,11 @@ export const appRouter = router({
     create: managerProcedure.input(ingredientInput).mutation(({ input }) => runMutation("Bahan", () => db.createIngredient(input))),
     update: managerProcedure.input(idInput.extend({ data: ingredientInput })).mutation(({ input }) => runMutation("Bahan", () => db.updateIngredient(input.id, input.data))),
     setShiftCheck: managerProcedure.input(idInput.extend({ shiftCheck: z.boolean() })).mutation(({ input }) => runMutation("Bahan", () => setIngredientShiftCheck(input.id, input.shiftCheck))),
+  }),
+  antiFraud: router({
+    /** Phase 2.25: rule-based findings and per-cashier risk; owner / admin sistem only. */
+    report: managerProcedure.input(fraudReportInput).query(({ input }) => runMutation("Anti-Fraud", () => getFraudReport(input?.days ?? 30))),
+    review: managerProcedure.input(fraudReviewInput).mutation(({ ctx, input }) => runMutation("Anti-Fraud", () => reviewFraudFinding({ ...ctx.user, isOwner: isStoreOwner(ctx.user, ENV.ownerOpenId) }, input))),
   }),
   shiftCheck: router({
     /** Blind count: names and units only, never system balances. */

@@ -163,6 +163,8 @@ export const settingsInput = z.object({
   opnameCriticalAgeDays: z.coerce.number({ message: "Ambang mendesak harus berupa angka." }).int("Ambang mendesak harus berupa bilangan bulat.").min(2, "Ambang mendesak minimal 2 hari.").max(365, "Ambang mendesak maksimal 365 hari."),
   inventoryVarianceAbsoluteTolerance: z.coerce.number({ message: "Toleransi absolut harus berupa angka." }).finite("Toleransi absolut harus berupa angka.").min(0, "Toleransi absolut tidak boleh negatif.").max(1000000, "Toleransi absolut terlalu besar."),
   inventoryVariancePercentageTolerance: z.coerce.number({ message: "Toleransi persentase harus berupa angka." }).finite("Toleransi persentase harus berupa angka.").min(0, "Toleransi persentase tidak boleh negatif.").max(100, "Toleransi persentase maksimal 100%."),
+  openTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Jam buka harus berformat JJ:MM, mis. 07:00.").optional(),
+  closeTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Jam tutup harus berformat JJ:MM, mis. 22:00.").optional(),
   shiftOpeningCash: z.coerce.number({ message: "Modal kas awal harus berupa angka." }).finite("Modal kas awal harus berupa angka.").min(0, "Modal kas awal tidak boleh negatif.").max(1_000_000_000, "Modal kas awal terlalu besar.").optional(),
 }).superRefine((input, context) => {
   if (input.opnameCriticalAgeDays <= input.opnameWarningAgeDays) context.addIssue({ code: "custom", path: ["opnameCriticalAgeDays"], message: "Ambang mendesak harus lebih besar dari ambang peringatan." });

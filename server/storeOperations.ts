@@ -1,5 +1,6 @@
 import * as db from "./db";
 import { getPendingShiftCheckSummary } from "./shiftChecks";
+import { getOpenFraudSummary } from "./antiFraud";
 import { buildStoreAlerts } from "./storeAlerts";
 import { buildStoreInsights } from "./storeInsights";
 
@@ -23,6 +24,8 @@ export async function getStoreAlerts(now = new Date()) {
   const [ingredients, products, recipes, opname, settings, intelligence, pendingShift] = await Promise.all([
     db.listIngredients(), db.listProducts(), db.listRecipes(), db.getOpenStockOpnameSummary(), db.getSettings(), db.getInventoryIntelligence(current), getPendingShiftCheckSummary(),
   ]);
+  // Anti-fraud is advisory for the alert list; a failure there must not hide stock alerts.
+  const fraud = await getOpenFraudSummary(now).catch(() => undefined);
   return {
     generatedAt: now,
     ...buildStoreAlerts({
@@ -30,6 +33,7 @@ export async function getStoreAlerts(now = new Date()) {
       variance: intelligence.rows,
       thresholds: { opnameWarningAgeDays: settings.opnameWarningAgeDays, opnameCriticalAgeDays: settings.opnameCriticalAgeDays },
       shiftChecks: { pendingCount: pendingShift.pendingCount, oldestAgeHours: pendingShift.oldestSubmittedAt ? (now.getTime() - new Date(pendingShift.oldestSubmittedAt).getTime()) / 3_600_000 : null },
+      fraud,
     }),
   };
 }

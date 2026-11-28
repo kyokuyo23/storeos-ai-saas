@@ -1,10 +1,10 @@
 import { Link } from "wouter";
-import { AlertTriangle, BarChart3, Box, ChevronLeft, ClipboardCheck, ClipboardList, Coffee, LayoutDashboard, Lock, LogOut, Menu, Package, Settings, Sparkles, Users } from "lucide-react";
+import { AlertTriangle, BarChart3, Box, ChevronLeft, ClipboardCheck, ClipboardList, Coffee, LayoutDashboard, Lock, LogOut, Menu, Package, Settings, ShieldAlert, Sparkles, Users } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 
-export type FoundationPage = "dashboard" | "products" | "inventory" | "settings" | "pos" | "sales" | "alerts" | "insights" | "reports" | "users" | "shift";
+export type FoundationPage = "dashboard" | "products" | "inventory" | "settings" | "pos" | "sales" | "alerts" | "insights" | "reports" | "users" | "shift" | "antifraud";
 
 const items: Array<{ page: FoundationPage; label: string; href: string; icon: typeof LayoutDashboard; ready?: boolean; ownerOnly?: boolean; cashier?: boolean }> = [
   { page: "dashboard", label: "Dashboard", href: "/", icon: LayoutDashboard, ready: true },
@@ -14,6 +14,7 @@ const items: Array<{ page: FoundationPage; label: string; href: string; icon: ty
   { page: "sales", label: "Sales", href: "/sales", icon: BarChart3, ready: true, cashier: true },
   { page: "shift", label: "Cek Shift", href: "/shift-check", icon: ClipboardCheck, ready: true, cashier: true },
   { page: "alerts", label: "Alerts", href: "/alerts", icon: AlertTriangle, ready: true },
+  { page: "antifraud", label: "Anti-Fraud", href: "/anti-fraud", icon: ShieldAlert, ready: true },
   { page: "insights", label: "Insights", href: "/insights", icon: Sparkles, ready: true },
   { page: "reports", label: "Reports", href: "/reports", icon: ClipboardList, ready: true },
   { page: "users", label: "Pengguna", href: "/users", icon: Users, ready: true, ownerOnly: true },

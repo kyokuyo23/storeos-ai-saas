@@ -3,7 +3,7 @@
  * Pure function so every rule is unit-tested; the router composes it from the database.
  */
 export type AlertSeverity = "critical" | "warning" | "info";
-export type AlertCategory = "stock" | "menu" | "opname" | "variance" | "shift";
+export type AlertCategory = "stock" | "menu" | "opname" | "variance" | "shift" | "fraud";
 
 export type StoreAlert = {
   id: string;
@@ -33,6 +33,8 @@ export function buildStoreAlerts(input: {
   thresholds: AlertThresholds;
   /** Phase 2.24: end-of-shift checks with a variance waiting for owner/sysadmin approval. */
   shiftChecks?: { pendingCount: number; oldestAgeHours: number | null };
+  /** Phase 2.25: open anti-fraud findings (warning/critical) in the last 30 days. */
+  fraud?: { openCount: number; criticalCount: number };
 }): { alerts: StoreAlert[]; counts: Record<AlertSeverity, number> } {
   const alerts: StoreAlert[] = [];
   const ingredientById = new Map(input.ingredients.map((ingredient) => [ingredient.id, ingredient]));
@@ -80,6 +82,10 @@ export function buildStoreAlerts(input: {
   if (input.shiftChecks && input.shiftChecks.pendingCount > 0) {
     const age = input.shiftChecks.oldestAgeHours ?? 0;
     alerts.push({ id: "shift-check-pending", severity: age > 24 ? "critical" : "warning", category: "shift", title: `${input.shiftChecks.pendingCount} cek akhir shift menunggu persetujuan`, detail: `Ada selisih hitung fisik yang belum ditinjau. Cek tertua dikirim ${age < 1 ? "kurang dari 1 jam" : `${Math.floor(age)} jam`} lalu; stok belum disesuaikan sampai disetujui.`, href: "/shift-check" });
+  }
+
+  if (input.fraud && input.fraud.openCount > 0) {
+    alerts.push({ id: "fraud-open", severity: input.fraud.criticalCount > 0 ? "critical" : "warning", category: "fraud", title: `${input.fraud.openCount} temuan anti-fraud perlu ditinjau`, detail: `${input.fraud.criticalCount} di antaranya mendesak. Tinjau transaksi dan cek shift terkait, lalu tandai aman atau perlu tindakan.`, href: "/anti-fraud" });
   }
 
   alerts.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.title.localeCompare(b.title, "id"));
